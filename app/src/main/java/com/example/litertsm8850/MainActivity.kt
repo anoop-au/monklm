@@ -17,10 +17,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,18 +44,31 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,24 +77,38 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.litertsm8850.data.ChatModes
+import com.example.litertsm8850.data.ModelCategory
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -92,8 +123,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         requestNotificationsIfNeeded()
         setContent {
-            Surface(color = Lr.BgDeep, modifier = Modifier.fillMaxSize()) {
-                LiteRtRoot(vm)
+            Surface(color = Lr.Bg, modifier = Modifier.fillMaxSize()) {
+                MonkRoot(vm)
             }
         }
     }
@@ -109,144 +140,235 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun LiteRtRoot(vm: LiteRtViewModel) {
+private fun MonkRoot(vm: LiteRtViewModel) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(Lr.BgDeep)
+            .background(Lr.Bg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
-        // Mockup is a single phone column. On wide Fold: Chat/Bench can add a telemetry rail;
-        // Models always stays full-width single column (no half-width card squeeze).
-        val wide = maxWidth >= 700.dp
-        val twoPane = wide && (vm.tab == AppTab.Chat || vm.tab == AppTab.Bench)
-        val shellMod = if (wide && !twoPane) {
-            Modifier
-                .fillMaxHeight()
-                .widthIn(max = 520.dp)
-                .align(Alignment.TopCenter)
-        } else {
-            Modifier.fillMaxSize()
-        }
-        Column(
-            shellMod
-                .background(Lr.Bg)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-        ) {
-            AppHeader(vm)
-            if (twoPane) {
-                Row(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                ) {
-                    Box(Modifier.weight(1.15f).fillMaxHeight().padding(end = 10.dp)) {
+        val wide = maxWidth >= 600.dp
+        Column(Modifier.fillMaxSize()) {
+            ErrorBanner(vm)
+            if (wide) {
+                Row(Modifier.fillMaxSize()) {
+                    LeftRail(vm)
+                    Column(Modifier.fillMaxSize()) {
+                        TopBar(vm)
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            when (vm.tab) {
+                                AppTab.Chat -> ChatPane(vm)
+                                AppTab.Focus -> FocusPane(vm)
+                                AppTab.Note -> NotePane(vm)
+                                AppTab.Bench -> BenchPane(vm)
+                                AppTab.Models -> ModelsPane(vm)
+                            }
+                        }
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    TopBar(vm)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (vm.tab) {
                             AppTab.Chat -> ChatPane(vm)
+                            AppTab.Focus -> FocusPane(vm)
+                            AppTab.Note -> NotePane(vm)
                             AppTab.Bench -> BenchPane(vm)
                             AppTab.Models -> ModelsPane(vm)
                         }
                     }
-                    Box(Modifier.weight(0.85f).fillMaxHeight().padding(start = 6.dp)) {
-                        LiveTelemetryPane(vm)
-                    }
+                    BottomRail(vm)
                 }
-            } else {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                ) {
-                    when (vm.tab) {
-                        AppTab.Chat -> ChatPane(vm)
-                        AppTab.Bench -> BenchPane(vm)
-                        AppTab.Models -> ModelsPane(vm)
-                    }
-                }
-            }
-            if (vm.tab == AppTab.Chat) {
-                ChatComposer(vm)
-            } else if (vm.notice.isNotBlank()) {
-                Text(
-                    vm.notice,
-                    color = Lr.Teal,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
             }
         }
         if (vm.showSettings) SettingsSheet(vm)
+        if (vm.showAddHf) AddHfDialog(vm)
     }
 }
 
 @Composable
-private fun AppHeader(vm: LiteRtViewModel) {
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(if (vm.boundState) Lr.Green else Lr.Amber)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text("LiteRT-LM", color = Lr.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Text("  •  ", color = Color(0xFF4B6074), fontSize = 15.sp)
-            Text("SM8850", color = Lr.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Spacer(Modifier.width(8.dp))
-            StatusPill(
-                if (vm.boundState) "Alive" else "Down",
-                if (vm.boundState) Lr.Green else Lr.Amber,
-                if (vm.boundState) Lr.GreenBg else Lr.AmberBg
-            )
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { vm.showSettings = true }) {
-                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color(0xFFB9C9D6))
-            }
-        }
-        Text(
-            vm.tab.label,
-            color = Lr.Text,
-            fontWeight = FontWeight.Bold,
-            fontSize = 28.sp,
-            modifier = Modifier.padding(top = 12.dp)
-        )
-        Text(
-            "On-device AI Benchmark",
-            color = Lr.Muted,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(top = 4.dp)
-        )
-        Row(
+private fun LeftRail(vm: LiteRtViewModel) {
+    Column(
+        Modifier
+            .width(Lr.RailWidth)
+            .fillMaxHeight()
+            .background(Lr.Bg)
+            .border(width = 1.dp, color = Lr.Line),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Box(
             Modifier
-                .padding(top = 16.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Lr.Surface)
-                .padding(4.dp)
+                .size(28.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Lr.AccentSoft)
+                .border(1.dp, Lr.Accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
         ) {
-            AppTab.entries.forEach { t ->
-                val selected = vm.tab == t
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) Lr.Teal else Color.Transparent)
-                        .clickable { vm.selectTab(t) }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        t.label,
-                        color = if (selected) Lr.TealDark else Color(0xFF8FA3B2),
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
-                    )
-                }
+            Text("M", color = Lr.Accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        AppTab.entries.forEach { t ->
+            RailItem(
+                icon = tabIcon(t),
+                label = t.label,
+                selected = vm.tab == t,
+                onClick = { vm.selectTab(t) }
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = { vm.showSettings = true }) {
+            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Lr.Muted, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun BottomRail(vm: LiteRtViewModel) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .background(Lr.Bg)
+            .border(width = 1.dp, color = Lr.Line)
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AppTab.entries.forEach { t ->
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { vm.selectTab(t) }
+                    .padding(vertical = 6.dp)
+            ) {
+                Icon(
+                    tabIcon(t),
+                    contentDescription = t.label,
+                    tint = if (vm.tab == t) Lr.Accent else Lr.Faint,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    t.label,
+                    color = if (vm.tab == t) Lr.Text else Lr.Faint,
+                    fontSize = 10.sp,
+                    fontWeight = if (vm.tab == t) FontWeight.Medium else FontWeight.Normal
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun RailItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(50.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) Lr.AccentSoft else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp)
+    ) {
+        Icon(icon, contentDescription = label, tint = if (selected) Lr.Accent else Lr.Faint, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = if (selected) Lr.Text else Lr.Faint, fontSize = 9.sp, maxLines = 1)
+    }
+}
+
+private fun tabIcon(t: AppTab): ImageVector = when (t) {
+    AppTab.Chat -> Icons.Default.ChatBubbleOutline
+    AppTab.Focus -> Icons.Default.SelfImprovement
+    AppTab.Note -> Icons.AutoMirrored.Filled.Notes
+    AppTab.Bench -> Icons.Default.BarChart
+    AppTab.Models -> Icons.Default.Storage
+}
+
+@Composable
+private fun TopBar(vm: LiteRtViewModel) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("MonkLM", color = Lr.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, letterSpacing = 0.4.sp)
+            Text(
+                when (vm.tab) {
+                    AppTab.Chat -> if (vm.modelLoaded) vm.activeModelName else "on-device · local"
+                    AppTab.Focus -> "short sessions · quiet"
+                    AppTab.Note -> "plain notes · no AI"
+                    AppTab.Bench -> "cockpit · metrics"
+                    AppTab.Models -> "LiteRT-LM · Hugging Face"
+                },
+                color = Lr.Faint,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (vm.tab != AppTab.Focus && vm.tab != AppTab.Note) {
+            StatusPill(
+                text = if (vm.modelLoaded) "loaded" else "idle",
+                fg = if (vm.modelLoaded) Lr.Green else Lr.Muted,
+                bg = if (vm.modelLoaded) Lr.GreenBg else Lr.Surface
+            )
+            Spacer(Modifier.width(6.dp))
+            StatusPill(text = vm.selectedBackend.wire, fg = Lr.Muted, bg = Lr.Surface)
+        }
+        if (vm.tab == AppTab.Chat || vm.tab == AppTab.Bench || vm.tab == AppTab.Models) {
+            IconButton(onClick = { vm.showSettings = true }) {
+                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Lr.Muted, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorBanner(vm: LiteRtViewModel) {
+    val err = vm.dismissibleError ?: return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF2A1518))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            err,
+            color = Lr.Danger,
+            fontSize = 12.sp,
+            modifier = Modifier.weight(1f),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            "Copy",
+            color = Lr.Teal,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clickable { vm.copyToClipboard("error", err) }
+                .padding(horizontal = 8.dp)
+        )
+        Text(
+            "Dismiss",
+            color = Lr.Muted,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clickable { vm.dismissibleError = null }
+                .padding(horizontal = 8.dp)
+        )
     }
 }
 
@@ -254,7 +376,6 @@ private fun AppHeader(vm: LiteRtViewModel) {
 private fun ChatPane(vm: LiteRtViewModel) {
     val listState = rememberLazyListState()
     val lastText = vm.messages.lastOrNull()?.text?.length ?: 0
-    // Snap (not animate) while streaming to avoid cancel/restart jitter every 24ms flush.
     LaunchedEffect(vm.messages.size, vm.sending, lastText) {
         if (vm.messages.isEmpty()) return@LaunchedEffect
         val last = vm.messages.lastIndex
@@ -266,56 +387,84 @@ private fun ChatPane(vm: LiteRtViewModel) {
     }
     Column(Modifier.fillMaxSize()) {
         ActiveModelCard(vm)
+        ModeSelector(vm)
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(top = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 8.dp)
         ) {
             if (vm.messages.isEmpty()) {
                 item {
                     Text(
-                        "Chat cleared.",
+                        if (vm.modelLoaded) "Message below — fully on-device."
+                        else "Load a model, then ask anything.",
                         color = Lr.Faint,
                         fontSize = 13.sp,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp)
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)
                     )
                 }
             }
             items(vm.messages, key = { it.id }) { m ->
                 if (m.role == MsgRole.User) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        Text(
-                            m.text,
-                            color = Lr.TealDark,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier
+                        Column(
+                            Modifier
                                 .widthIn(max = 320.dp)
                                 .clip(RoundedCornerShape(16.dp, 16.dp, 5.dp, 16.dp))
                                 .background(Lr.Teal)
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
-                        )
+                        ) {
+                            if (!m.attachmentLabel.isNullOrBlank()) {
+                                Text(
+                                    m.attachmentLabel!!,
+                                    color = Lr.TealDark.copy(alpha = 0.75f),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            Text(
+                                m.text,
+                                color = Lr.TealDark,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 } else {
                     Column(
                         Modifier
-                            .widthIn(max = 360.dp)
+                            .widthIn(max = 400.dp)
                             .clip(RoundedCornerShape(16.dp, 16.dp, 16.dp, 5.dp))
                             .background(Lr.Surface)
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
-                        Text(m.text, color = Color(0xFFEAF1F4), fontSize = 14.sp, lineHeight = 21.sp)
-                        if (!m.meta.isNullOrBlank()) {
-                            Text(
-                                m.meta!!,
-                                color = Lr.Muted,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.padding(top = 10.dp)
+                        MarkdownBubble(m.text) { label, code -> vm.copyToClipboard(label, code) }
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (!m.meta.isNullOrBlank()) {
+                                Text(
+                                    m.meta!!,
+                                    color = Lr.Muted,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else Spacer(Modifier.weight(1f))
+                            Icon(
+                                Icons.Default.ContentCopy,
+                                contentDescription = "Copy message",
+                                tint = Lr.Muted,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable { vm.copyToClipboard("message", m.text) }
                             )
                         }
                     }
@@ -330,19 +479,65 @@ private fun ChatPane(vm: LiteRtViewModel) {
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            StatChip(Icons.Default.Bolt, String.format(Locale.US, "%.1f", vm.tokPerSec), "tok/s", Modifier.weight(1f))
-            StatChip(
-                Icons.Default.Timer,
-                if (vm.ttftMs >= 0) vm.ttftMs.toString() else "—",
-                "ms TTFT",
-                Modifier.weight(1f)
-            )
-            StatChip(Icons.Default.Memory, vm.rssMb.toString(), "MB", Modifier.weight(1f))
+        val showLiveStats = vm.modelLoaded || vm.sending || vm.tokPerSec > 0f || vm.ttftMs >= 0
+        if (showLiveStats) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                StatChip(
+                    Icons.Default.Bolt,
+                    String.format(Locale.US, "%.1f", vm.tokPerSec),
+                    "tok/s",
+                    Modifier.weight(1f)
+                )
+                StatChip(
+                    Icons.Default.Timer,
+                    if (vm.ttftMs >= 0) vm.ttftMs.toString() else "—",
+                    "ms",
+                    Modifier.weight(1f)
+                )
+                StatChip(Icons.Default.Memory, vm.rssMb.toString(), "MB", Modifier.weight(1f))
+            }
         }
+        ChatComposer(vm)
+    }
+}
+
+@Composable
+private fun ModeSelector(vm: LiteRtViewModel) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ChatModes.ALL.forEach { mode ->
+            val sel = vm.chatModeId == mode.id
+            Text(
+                mode.label,
+                color = if (sel) Lr.TealDark else Lr.Muted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (sel) Lr.Teal else Lr.Surface)
+                    .clickable { vm.setChatMode(mode.id) }
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            )
+        }
+        Text(
+            "Clear",
+            color = Lr.Danger,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .clickable { vm.clearChat() }
+                .padding(horizontal = 8.dp, vertical = 5.dp)
+        )
     }
 }
 
@@ -352,117 +547,101 @@ private fun ActiveModelCard(vm: LiteRtViewModel) {
     val max = vm.maxTokens.coerceAtLeast(1)
     val kvPct = (kv / max.toFloat()).coerceIn(0f, 1f)
     val downloading = vm.modelCards.firstOrNull { it.mode == ModelMode.Downloading }
+    val shortName = vm.activeModelName
+        .removeSuffix(" SM8850")
+        .removeSuffix(" sm8850")
+        .ifBlank { "No model" }
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Lr.CardRadius))
+            .clip(RoundedCornerShape(14.dp))
             .background(Lr.Surface)
-            .padding(16.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        Row(verticalAlignment = Alignment.Top) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        vm.activeModelName,
+                        shortName,
                         color = Lr.Text,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(Modifier.width(8.dp))
                     StatusPill(
-                        if (vm.modelLoaded) "Loaded on ${vm.resolvedBackend}" else "Not loaded",
+                        if (vm.modelLoaded) vm.resolvedBackend.ifBlank { "Ready" } else "Off",
                         if (vm.modelLoaded) Lr.Green else Color(0xFFD6B26A),
                         if (vm.modelLoaded) Lr.GreenBg else Color(0xFF2A2530)
                     )
                 }
                 Text(
-                    "Backend: ${vm.selectedBackend.wire}  →  Running on ${vm.resolvedBackend}",
+                    if (vm.modelLoaded) "KV $kv/$max · ${vm.selectedBackend.wire}"
+                    else "Tap Load · ${vm.selectedBackend.wire}",
                     color = Lr.Muted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 6.dp)
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 3.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(Modifier.width(8.dp))
             Pill(if (vm.modelLoaded) "Change" else "Load", outlined = true) {
                 if (vm.modelLoaded) vm.goToModels() else vm.loadModel()
             }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("KV usage", color = Lr.Muted, fontSize = 11.sp)
-            Text("$kv / $max tokens", color = Lr.Text, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         }
         Box(
             Modifier
                 .padding(top = 8.dp)
                 .fillMaxWidth()
-                .height(6.dp)
+                .height(4.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .background(Color(0xFF0B131B))
         ) {
             Box(
                 Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(kvPct.coerceAtLeast(0.01f))
+                    .fillMaxWidth(if (vm.modelLoaded) kvPct.coerceAtLeast(0.02f) else 0.02f)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Lr.Teal)
+                    .background(if (vm.modelLoaded) Lr.Teal else Color(0xFF2A3B4B))
             )
         }
         if (downloading != null) {
             Row(
                 Modifier
-                    .padding(top = 16.dp)
+                    .padding(top = 10.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF101A23))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier.size(28.dp).clip(CircleShape).background(Lr.AmberBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Download, null, tint = Lr.Amber, modifier = Modifier.size(14.dp))
-                }
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                            "${downloading.name}  downloading",
-                            color = Lr.Text,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            "${(downloading.progress * 100).toInt()}%",
-                            color = Lr.Amber,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                Icon(Icons.Default.Download, null, tint = Lr.Amber, modifier = Modifier.size(14.dp))
+                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                    Text(
+                        "${downloading.name}  ${(downloading.progress * 100).toInt()}%",
+                        color = Lr.Text,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     LinearProgressIndicator(
                         progress = { downloading.progress },
                         modifier = Modifier
-                            .padding(top = 6.dp)
+                            .padding(top = 4.dp)
                             .fillMaxWidth()
-                            .height(4.dp)
+                            .height(3.dp)
                             .clip(RoundedCornerShape(999.dp)),
                         color = Lr.Amber,
                         trackColor = Color(0xFF0B131B)
                     )
                 }
-                val pauseLabel = if (downloading.supportsResume) "Pause" else "Cancel"
                 Text(
-                    pauseLabel,
+                    if (downloading.supportsResume) "Pause" else "Cancel",
                     color = Lr.Amber,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable {
                         downloading.preset?.let { vm.startDownload(it) }
@@ -473,87 +652,149 @@ private fun ActiveModelCard(vm: LiteRtViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatComposer(vm: LiteRtViewModel) {
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         vm.setPendingImage(uri)
     }
+    val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        vm.setPendingAudio(uri)
+    }
+    val pickDoc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        vm.setPendingDocument(uri)
+    }
+    var showAttachMenu by remember { mutableStateOf(false) }
+    var showTools by remember { mutableStateOf(false) }
+
     Column(
         Modifier
             .fillMaxWidth()
+            .background(Lr.Bg)
             .border(1.dp, Color(0xFF1E2C39))
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("BENCHMARK", color = Lr.Faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(8.dp))
-            listOf(1, 10, 100).forEach { n ->
-                val selected = vm.benchRepeat == n
-                Text(
-                    "${n}x",
-                    color = if (selected) Lr.TealDark else Color(0xFF9FB0BE),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .padding(end = 6.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (selected) Lr.Teal else Lr.Surface)
-                        .clickable {
-                            vm.benchRepeat = n
-                            vm.notice = "Benchmark repeat set to ${n}x."
-                        }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            Tiny("Load Model") { vm.loadModel() }
-            Tiny("Reset KV") { vm.resetKv() }
-            Tiny("Stop & Purge", danger = true) { vm.stopAndPurge() }
-        }
-        if (vm.notice.isNotBlank()) {
-            Text(vm.notice, color = Lr.Teal, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-        }
-        if (vm.pendingImageUri != null) {
-            Row(
-                Modifier.padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+        if (vm.pendingAttachments.isNotEmpty()) {
+            FlowRow(
+                Modifier.padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(Icons.Default.Image, null, tint = Lr.Teal, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(6.dp))
+                vm.pendingAttachments.forEachIndexed { idx, a ->
+                    val label = when (a.kind) {
+                        AttachmentKind.Image -> "Image · ${a.label}"
+                        AttachmentKind.Audio -> "Audio · ${a.label}"
+                        AttachmentKind.Document -> "Doc · ${a.label} ~${a.estimatedTokens}tok"
+                    }
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xFF122B2B))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            label,
+                            color = Lr.Teal,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 180.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            Icons.Default.Close,
+                            null,
+                            tint = Lr.Muted,
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clickable { vm.removePendingAttachment(idx) }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showAttachMenu) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "Photo" to { pickImage.launch("image/*") },
+                    "Audio" to { pickAudio.launch("audio/*") },
+                    "File" to {
+                        pickDoc.launch(
+                            arrayOf(
+                                "text/*",
+                                "application/pdf",
+                                "application/json",
+                                "text/csv",
+                                "text/markdown",
+                                "*/*"
+                            )
+                        )
+                    }
+                ).forEach { (label, action) ->
+                    Text(
+                        label,
+                        color = Lr.TealDark,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Lr.Teal)
+                            .clickable {
+                                action()
+                                showAttachMenu = false
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
                 Text(
-                    vm.pendingImageLabel ?: "image",
+                    "Cancel",
                     color = Lr.Muted,
                     fontSize = 12.sp,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    "Clear",
-                    color = Lr.Danger,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .clickable { vm.clearPendingImage() }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .clickable { showAttachMenu = false }
+                        .padding(horizontal = 8.dp, vertical = 7.dp)
                 )
             }
         }
-        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Bottom) {
-            IconButton(onClick = { pickImage.launch("image/*") }) {
-                Icon(Icons.Default.Image, contentDescription = "Attach image", tint = Color(0xFF9FB0BE))
+
+        Row(verticalAlignment = Alignment.Bottom) {
+            IconButton(
+                onClick = { showAttachMenu = !showAttachMenu },
+                modifier = Modifier.size(42.dp)
+            ) {
+                Icon(
+                    Icons.Default.AttachFile,
+                    contentDescription = "Attach",
+                    tint = if (showAttachMenu || vm.pendingAttachments.isNotEmpty()) Lr.Teal else Color(0xFF9FB0BE)
+                )
             }
             TextField(
                 value = vm.draft,
                 onValueChange = { vm.draft = it },
                 placeholder = {
                     Text(
-                        if (vm.pendingImageUri != null) "Caption or ask about the image…"
-                        else "Ask on-device AI…",
+                        when {
+                            vm.pendingAttachments.any { it.kind == AttachmentKind.Image } ->
+                                "Ask about the image…"
+                            vm.pendingAttachments.any { it.kind == AttachmentKind.Document } ->
+                                "Ask about the document…"
+                            else -> "Message"
+                        },
                         color = Color(0xFF64798A)
                     )
                 },
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(16.dp)),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Lr.Surface,
                     unfocusedContainerColor = Lr.Surface,
@@ -564,236 +805,508 @@ private fun ChatComposer(vm: LiteRtViewModel) {
                     focusedTextColor = Lr.Text,
                     unfocusedTextColor = Lr.Text
                 ),
-                maxLines = 4
+                maxLines = 5
             )
             Spacer(Modifier.width(8.dp))
             if (vm.sending) {
-                Row(
+                Box(
                     Modifier
+                        .size(48.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Lr.Danger.copy(alpha = 0.25f))
-                        .clickable { vm.cancelGeneration() }
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(Lr.Danger.copy(alpha = 0.22f))
+                        .clickable { vm.cancelGeneration() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Close, null, tint = Lr.Danger, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("STOP", color = Lr.Danger, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Icon(Icons.Default.Close, contentDescription = "Stop", tint = Lr.Danger, modifier = Modifier.size(20.dp))
                 }
             } else {
-                val canSend = vm.draft.isNotBlank() || vm.pendingImageUri != null
-                Row(
+                val canSend = vm.draft.isNotBlank() || vm.pendingAttachments.isNotEmpty()
+                Box(
                     Modifier
+                        .size(48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (!canSend) Lr.Teal.copy(alpha = 0.35f) else Lr.Teal)
-                        .clickable(enabled = canSend) { vm.sendPrompt() }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .clickable(enabled = canSend) { vm.sendPrompt() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("SEND", color = Lr.TealDark, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.AutoMirrored.Filled.Send, null, tint = Lr.TealDark, modifier = Modifier.size(15.dp))
+                    Icon(
+                        Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "Send",
+                        tint = Lr.TealDark,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
+
         Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "Runs locally · ${vm.benchRepeat}x · ${if (vm.stressKeepKv) "keep KV" else "reset KV"}",
+                if (showTools) "Hide tools" else "Tools",
                 color = Lr.Faint,
-                fontSize = 10.sp
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable { showTools = !showTools }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             )
-            Text(
-                "SM8850 · ${vm.selectedEngine.wire} · ${vm.selectedBackend.wire} · max ${vm.settingsMaxTokens}",
-                color = Lr.Faint,
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace
-            )
+            if (vm.benchRepeat != 1) {
+                Text(
+                    "${vm.benchRepeat}×",
+                    color = Lr.Amber,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            if (vm.modelLoaded) {
+                Tiny("Reset KV") { vm.resetKv() }
+                Tiny("Purge", danger = true) { vm.stopAndPurge() }
+            } else {
+                Tiny("Load") { vm.loadModel() }
+            }
+        }
+
+        if (showTools) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("Repeat", color = Lr.Faint, fontSize = 11.sp)
+                listOf(1, 10, 100).forEach { n ->
+                    val selected = vm.benchRepeat == n
+                    Text(
+                        "${n}×",
+                        color = if (selected) Lr.TealDark else Color(0xFF9FB0BE),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) Lr.Teal else Lr.Surface)
+                            .clickable { vm.benchRepeat = n }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+                Tiny("Export .md") { vm.exportActiveChatMarkdown() }
+                Tiny("Models") { vm.goToModels() }
+            }
         }
     }
+}
+
+@Composable
+private fun FocusPane(vm: LiteRtViewModel) {
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.55f)
+                .background(Brush.verticalGradient(listOf(Color(0xFF0B0716), Lr.Bg)))
+        )
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 48.dp)
+                .size(120.dp)
+                .background(Brush.radialGradient(listOf(Color(0x28BEB4DC), Color.Transparent)))
+        )
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.height(72.dp))
+            Text("Focus", color = Lr.Muted, fontSize = 12.sp, letterSpacing = 2.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                vm.focusClockLabel(),
+                color = Lr.Text,
+                fontSize = 56.sp,
+                fontWeight = FontWeight.Light,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 2.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            val progress = if (vm.focusDurationSec > 0) {
+                1f - (vm.focusRemainingSec.toFloat() / vm.focusDurationSec.toFloat())
+            } else 0f
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier = Modifier.width(160.dp).height(3.dp).clip(RoundedCornerShape(2.dp)),
+                color = Lr.Water,
+                trackColor = Lr.Surface2
+            )
+            Spacer(Modifier.height(28.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 3, 10).forEach { m ->
+                    val sel = vm.focusDurationSec == m * 60
+                    Text(
+                        "${m} min",
+                        color = if (sel) Lr.Accent else Lr.Muted,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (sel) Lr.AccentSoft else Lr.Surface)
+                            .border(1.dp, if (sel) Lr.Accent.copy(alpha = 0.35f) else Lr.Line, RoundedCornerShape(20.dp))
+                            .clickable(enabled = !vm.focusRunning) { vm.setFocusDuration(m) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Pill(
+                    if (vm.focusRunning) "Pause"
+                    else if (vm.focusRemainingSec < vm.focusDurationSec) "Resume"
+                    else "Begin",
+                    filled = true
+                ) { vm.toggleFocus() }
+                if (vm.focusRemainingSec < vm.focusDurationSec || vm.focusRunning) {
+                    Pill("Reset", outlined = true) { vm.resetFocus() }
+                }
+            }
+            Spacer(Modifier.height(36.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Lr.Surface)
+                    .border(1.dp, Lr.Line, RoundedCornerShape(16.dp))
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.WaterDrop, null, tint = Lr.Water, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Water sounds", color = Lr.Text, fontSize = 13.sp)
+                    Text(
+                        if (vm.focusWaterSounds) "Soft loop · placeholder (no stream yet)" else "Off",
+                        color = Lr.Faint,
+                        fontSize = 11.sp
+                    )
+                }
+                Pill(if (vm.focusWaterSounds) "On" else "Off", outlined = !vm.focusWaterSounds, filled = vm.focusWaterSounds) {
+                    vm.focusWaterSounds = !vm.focusWaterSounds
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Lr.Surface)
+                    .border(1.dp, Lr.Line, RoundedCornerShape(16.dp))
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Motion", color = Lr.Text, fontSize = 13.sp)
+                    Text("Ambient scene · battery saver when off", color = Lr.Faint, fontSize = 11.sp)
+                }
+                Pill(if (vm.focusMotion) "On" else "Off", outlined = !vm.focusMotion, filled = vm.focusMotion) {
+                    vm.focusMotion = !vm.focusMotion
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Text("Breathe. No judgment. Local only.", color = Lr.Faint, fontSize = 11.sp)
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun NotePane(vm: LiteRtViewModel) {
+    if (vm.activeNoteId != null) NoteEditor(vm) else NoteList(vm)
+}
+
+@Composable
+private fun NoteList(vm: LiteRtViewModel) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+            Text("Notes", color = Lr.Text, fontWeight = FontWeight.Medium, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Pill("New note", filled = true) { vm.newNote() }
+        }
+        Text("Plain text. No AI. No sync. Just scratch space.", color = Lr.Faint, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        if (vm.notes.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Empty page", color = Lr.Muted, fontSize = 15.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Like old Notepad — type anything.", color = Lr.Faint, fontSize = 12.sp)
+                    Spacer(Modifier.height(16.dp))
+                    Pill("Start writing", filled = true) { vm.newNote() }
+                }
+            }
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 24.dp)
+            ) {
+                items(vm.notes, key = { it.id }) { n ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Lr.Surface)
+                            .border(1.dp, Lr.Line, RoundedCornerShape(14.dp))
+                            .clickable { vm.openNote(n.id) }
+                            .padding(14.dp)
+                    ) {
+                        Text(
+                            n.title.ifBlank { "Untitled" },
+                            color = Lr.Text,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
+                        if (n.body.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(n.body, color = Lr.Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(formatNoteTime(n.updatedAtMs), color = Lr.Faint, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteEditor(vm: LiteRtViewModel) {
+    DisposableEffect(vm.activeNoteId) {
+        onDispose {
+            if (vm.activeNoteId != null) vm.saveActiveNote()
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Pill("Back", outlined = true) { vm.closeNote() }
+            Spacer(Modifier.weight(1f))
+            Pill("Save", filled = true) { vm.saveActiveNote() }
+            Spacer(Modifier.width(6.dp))
+            IconButton(onClick = { vm.deleteActiveNote() }) {
+                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Lr.Danger, modifier = Modifier.size(18.dp))
+            }
+        }
+        BasicTextField(
+            value = vm.noteTitleDraft,
+            onValueChange = { vm.noteTitleDraft = it },
+            singleLine = true,
+            textStyle = TextStyle(color = Lr.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium),
+            cursorBrush = SolidColor(Lr.Accent),
+            decorationBox = { inner ->
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    if (vm.noteTitleDraft.isEmpty()) Text("Title", color = Lr.Faint, fontSize = 18.sp)
+                    inner()
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Lr.Line))
+        BasicTextField(
+            value = vm.noteBodyDraft,
+            onValueChange = { vm.noteBodyDraft = it },
+            textStyle = TextStyle(
+                color = Lr.Text,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                fontFamily = FontFamily.Monospace
+            ),
+            cursorBrush = SolidColor(Lr.Accent),
+            decorationBox = { inner ->
+                Box(Modifier.fillMaxSize().padding(16.dp)) {
+                    if (vm.noteBodyDraft.isEmpty()) {
+                        Text("Start typing…", color = Lr.Faint, fontSize = 15.sp, fontFamily = FontFamily.Monospace)
+                    }
+                    inner()
+                }
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        )
+    }
+}
+
+private fun formatNoteTime(ms: Long): String {
+    if (ms <= 0L) return ""
+    return SimpleDateFormat("MMM d · HH:mm", Locale.US).format(Date(ms))
 }
 
 @Composable
 private fun BenchPane(vm: LiteRtViewModel) {
     val scroll = rememberScrollState()
     val ctx = LocalContext.current
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(scroll)
-            .padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Backend matrix", filled = true) { vm.runBackendMatrix() }
-            Pill("Purge loop ×3", outlined = true) { vm.runPurgeLoop(3) }
-            Pill("Export", outlined = true) {
-                val csv = vm.exportBenchCsv()
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/csv"
-                    putExtra(Intent.EXTRA_SUBJECT, "LiteRT bench export")
-                    putExtra(Intent.EXTRA_TEXT, csv)
-                }
-                ctx.startActivity(Intent.createChooser(send, "Export bench CSV"))
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("M1 HW probe", filled = true) { vm.runHwProbe() }
-            Pill("M2 kernel", outlined = true) { vm.runKernelBench() }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric("VmRSS", "${vm.rssMb} MB", "peak ${vm.peakRssMb}", Icons.Default.Memory, Modifier.weight(1f))
-            Metric("Native Heap", "${vm.nativeHeapMb} MB", "peak ${vm.peakNativeMb}", Icons.Default.Storage, Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric(
-                "Cold Load",
-                if (vm.coldLoadMs >= 0) "${vm.coldLoadMs} ms" else "—",
-                "Model to ready",
-                Icons.Default.Timer,
-                Modifier.weight(1f)
-            )
-            Metric(
-                "TTFT",
-                if (vm.ttftMs >= 0) "${vm.ttftMs} ms" else "—",
-                if (vm.decodeMs >= 0) "decode ${vm.decodeMs} ms" else "First token",
-                Icons.Default.Bolt,
-                Modifier.weight(1f)
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric(
-                "Thermal",
-                thermalLabel(vm.thermalStatus) + if (vm.throttled) " ⚠" else "",
-                if (vm.batteryTempC >= 0) String.format(Locale.US, "%.1f°C batt", vm.batteryTempC) else "PowerManager",
-                Icons.Default.Speed,
-                Modifier.weight(1f)
-            )
-            Metric(
-                "Decode",
-                String.format(Locale.US, "%.1f", vm.tokPerSec),
-                "tok/s (1st→last)",
-                Icons.Default.Bolt,
-                Modifier.weight(1f)
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric(
-                "Prefill",
-                String.format(Locale.US, "%.1f", vm.prefillTokPerSec),
-                "tok/s (prompt/ttft)",
-                Icons.Default.Timer,
-                Modifier.weight(1f)
-            )
-            Metric(
-                "Tokens",
-                "${vm.promptTokens}/${vm.generatedTokens}",
-                "prompt / generated",
-                Icons.Default.Memory,
-                Modifier.weight(1f)
-            )
-        }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val compact = maxWidth < 520.dp
         Column(
             Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(Lr.CardRadius))
-                .background(Lr.Surface)
-                .padding(16.dp)
+                .fillMaxSize()
+                .verticalScroll(scroll)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text("Decode speed", color = Lr.Muted, fontSize = 12.sp)
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            String.format(Locale.US, "%.1f", vm.tokPerSec),
-                            color = Lr.Text,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Text(" tok/s", color = Lr.Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("Backend matrix", filled = true) { vm.runBackendMatrix() }
+                Pill("Purge loop ×3", outlined = true) { vm.runPurgeLoop(3) }
+                Pill("Export", outlined = true) {
+                    val csv = vm.exportBenchCsv()
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/csv"
+                        putExtra(Intent.EXTRA_SUBJECT, "MonkLM bench export")
+                        putExtra(Intent.EXTRA_TEXT, csv)
                     }
-                }
-                StatusPill("Live", Lr.Green, Lr.GreenBg)
-            }
-            Sparkline(vm.tpsSamples.toList(), Modifier.fillMaxWidth().height(56.dp).padding(top = 16.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                val n = vm.tpsSamples.size
-                val labels = when {
-                    n <= 1 -> listOf("#1", "", "")
-                    n == 2 -> listOf("#1", "", "#2")
-                    else -> listOf("#1", "#${n / 2 + 1}", "#$n")
-                }
-                labels.forEach {
-                    Text(it, color = Lr.Faint, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    ctx.startActivity(Intent.createChooser(send, "Export bench CSV"))
                 }
             }
-        }
-        if (vm.matrixResults.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("M1 HW probe", filled = true) { vm.runHwProbe() }
+                Pill("M2 kernel", outlined = true) { vm.runKernelBench() }
+            }
+            // Single-column metrics on compact; 2-col on wide — no Live rail duplication on Bench.
+            MetricGrid(compact, vm)
             Column(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(Lr.CardRadius))
                     .background(Lr.Surface)
-                    .padding(12.dp)
+                    .padding(16.dp)
             ) {
-                Text("Backend matrix", color = Lr.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth()) {
-                    listOf("BE", "Cold", "TTFT", "tok/s", "RSS").forEach {
-                        Text(it, color = Lr.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("Decode speed", color = Lr.Muted, fontSize = 12.sp)
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                String.format(Locale.US, "%.1f", vm.tokPerSec),
+                                color = Lr.Text,
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                            Text(" tok/s", color = Lr.Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
+                        }
+                    }
+                    StatusPill("Live", Lr.Green, Lr.GreenBg)
+                }
+                Sparkline(vm.tpsSamples.toList(), Modifier.fillMaxWidth().height(56.dp).padding(top = 16.dp))
+            }
+            if (vm.matrixResults.isNotEmpty()) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Lr.CardRadius))
+                        .background(Lr.Surface)
+                        .padding(12.dp)
+                ) {
+                    Text("Backend matrix", color = Lr.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Spacer(Modifier.height(8.dp))
+                    vm.matrixResults.forEach { r ->
+                        Text(
+                            "${r.backend}  cold ${r.coldMs}  ttft ${r.ttftMs}  ${String.format(Locale.US, "%.1f", r.decodeTps)} tok/s  rss ${r.peakRss}",
+                            color = Lr.Text,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.padding(vertical = 3.dp)
+                        )
                     }
                 }
-                vm.matrixResults.forEach { r ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        Text(r.backend, color = Lr.Text, fontSize = 12.sp, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
-                        Text("${r.coldMs}", color = Lr.Text, fontSize = 12.sp, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
-                        Text("${r.ttftMs}", color = Lr.Text, fontSize = 12.sp, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
-                        Text(String.format(Locale.US, "%.1f", r.decodeTps), color = Lr.Text, fontSize = 12.sp, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
-                        Text("${r.peakRss}", color = Lr.Text, fontSize = 12.sp, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace)
+            }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Lr.CardRadius))
+                    .background(Lr.Surface)
+                    .padding(8.dp)
+            ) {
+                Text(
+                    "History",
+                    color = Lr.Text,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(8.dp)
+                )
+                if (vm.history.isEmpty()) {
+                    Text("Run a prompt to record history.", color = Lr.Faint, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                }
+                vm.history.forEach { h ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(h.run, color = Lr.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${h.whenLabel} · ${h.note}", color = Lr.Faint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(h.speed, color = Lr.Text, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                            Text("${h.ttft} TTFT", color = Lr.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                        }
                     }
                 }
             }
         }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(Lr.CardRadius))
-                .background(Lr.Surface)
-                .padding(8.dp)
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("History", color = Lr.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text("Live", color = Lr.Teal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
-            if (vm.history.isEmpty()) {
-                Text("Run a prompt to record history.", color = Lr.Faint, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
-            }
-            vm.history.forEach { h ->
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF16222D)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.Speed, null, tint = Lr.Teal, modifier = Modifier.size(16.dp))
-                    }
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(h.run, color = Lr.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${h.whenLabel} · ${h.note}", color = Lr.Faint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(h.speed, color = Lr.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
-                        Text("${h.ttft} TTFT", color = Lr.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                    }
+    }
+}
+
+@Composable
+private fun MetricGrid(compact: Boolean, vm: LiteRtViewModel) {
+    val items = listOf(
+        Triple("VmRSS", "${vm.rssMb} MB", "peak ${vm.peakRssMb}") to Icons.Default.Memory,
+        Triple("Native Heap", "${vm.nativeHeapMb} MB", "peak ${vm.peakNativeMb}") to Icons.Default.Storage,
+        Triple(
+            "Cold Load",
+            if (vm.coldLoadMs >= 0) "${vm.coldLoadMs} ms" else "—",
+            "Model to ready"
+        ) to Icons.Default.Timer,
+        Triple(
+            "TTFT",
+            if (vm.ttftMs >= 0) "${vm.ttftMs} ms" else "—",
+            if (vm.decodeMs >= 0) "decode ${vm.decodeMs} ms" else "First token"
+        ) to Icons.Default.Bolt,
+        Triple(
+            "Thermal",
+            thermalLabel(vm.thermalStatus) + if (vm.throttled) " ⚠" else "",
+            if (vm.batteryTempC >= 0) String.format(Locale.US, "%.1f°C batt", vm.batteryTempC) else "PowerManager"
+        ) to Icons.Default.Speed,
+        Triple(
+            "Decode",
+            String.format(Locale.US, "%.1f", vm.tokPerSec),
+            "tok/s (1st→last)"
+        ) to Icons.Default.Bolt,
+        Triple(
+            "Prefill",
+            String.format(Locale.US, "%.1f", vm.prefillTokPerSec),
+            "tok/s (prompt/ttft)"
+        ) to Icons.Default.Timer,
+        Triple(
+            "Tokens",
+            "${vm.promptTokens}/${vm.generatedTokens}",
+            "prompt / generated"
+        ) to Icons.Default.Memory
+    )
+    if (compact) {
+        items.forEach { (t, icon) ->
+            Metric(t.first, t.second, t.third, icon, Modifier.fillMaxWidth())
+        }
+    } else {
+        items.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { (t, icon) ->
+                    Metric(t.first, t.second, t.third, icon, Modifier.weight(1f))
                 }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -828,27 +1341,60 @@ private fun LiveTelemetryPane(vm: LiteRtViewModel) {
 @Composable
 private fun ModelsPane(vm: LiteRtViewModel) {
     val scroll = rememberScrollState()
-    val pickModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) vm.importModel(uri)
-    }
     LaunchedEffect(Unit) { vm.refreshModels() }
+    val filtered = vm.modelCards.filter { c ->
+        val f = vm.modelCategoryFilter
+        f == null || c.category == f || (c.custom && f == ModelCategory.Fast)
+    }
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(scroll)
-            .padding(bottom = 16.dp),
+            .padding(bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        ModelsActionBar(vm)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("On-device models", color = Lr.Muted, fontSize = 13.sp)
             Text(
-                "${vm.modelCards.size} models",
+                "${filtered.size} shown",
                 color = Lr.Muted,
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace
             )
         }
-        vm.modelCards.forEach { m -> ModelCard(vm, m) }
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            val allSel = vm.modelCategoryFilter == null
+            Text(
+                "All",
+                color = if (allSel) Lr.TealDark else Lr.Muted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (allSel) Lr.Teal else Lr.Surface)
+                    .clickable { vm.modelCategoryFilter = null }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+            ModelCategory.entries.forEach { cat ->
+                val sel = vm.modelCategoryFilter == cat
+                Text(
+                    cat.label,
+                    color = if (sel) Lr.TealDark else Lr.Muted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (sel) Lr.Teal else Lr.Surface)
+                        .clickable { vm.modelCategoryFilter = cat }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+        filtered.forEach { m -> ModelCard(vm, m) }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -860,26 +1406,56 @@ private fun ModelsPane(vm: LiteRtViewModel) {
             Icon(Icons.Default.Memory, null, tint = Lr.Teal, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                "Downloads run in the background while you chat.",
+                "Downloads resume via HTTP Range · free RAM ≈ ${vm.availableRamMb()} MB",
                 color = Lr.Muted,
                 fontSize = 12.sp
             )
         }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, Color(0xFF2A3B4B), RoundedCornerShape(14.dp))
-                .clickable { pickModel.launch(arrayOf("*/*")) }
-                .padding(vertical = 14.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "Import .litertlm",
-                color = Lr.Text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+    }
+}
+
+@Composable
+private fun ModelsActionBar(vm: LiteRtViewModel) {
+    val pickModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) vm.importModel(uri)
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Lr.Bg)
+            .border(1.dp, Color(0xFF1E2C39))
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        if (vm.notice.isNotBlank()) {
+            Text(vm.notice, color = Lr.Teal, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(1.dp, Color(0xFF2A3B4B), RoundedCornerShape(14.dp))
+                    .clickable { pickModel.launch(arrayOf("*/*")) }
+                    .padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Import .litertlm", color = Lr.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Lr.Teal)
+                    .clickable { vm.showAddHf = true }
+                    .padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Add, null, tint = Lr.TealDark, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add from HF", color = Lr.TealDark, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
     }
 }
@@ -904,7 +1480,6 @@ private fun ModelCard(vm: LiteRtViewModel, m: ModelCardState) {
         ModelMode.Ready -> "Load"
         ModelMode.Needs -> "Download"
     }
-    val sizeLabel = modelSizeLabel(m)
     Column(
         Modifier
             .fillMaxWidth()
@@ -930,13 +1505,20 @@ private fun ModelCard(vm: LiteRtViewModel, m: ModelCardState) {
                     StatusPill(m.status, statusColor, statusBg)
                 }
                 Text(
-                    "$sizeLabel · ${m.detail}",
+                    "${modelSizeLabel(m)} · ${m.detail}",
                     color = Lr.Muted,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 4.dp),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (m.gated) Badge("Gated")
+                    if (m.moe) Badge("MoE ⚠")
+                    if (m.singleTurnWarning) Badge("Single-turn")
+                    if (m.preset?.vision == true) Badge("Vision")
+                    if (m.preset?.audio == true) Badge("Audio")
+                }
             }
             when (m.mode) {
                 ModelMode.Loaded -> Pill(action, outlined = true) { vm.stopAndPurge() }
@@ -956,8 +1538,12 @@ private fun ModelCard(vm: LiteRtViewModel, m: ModelCardState) {
                     }
                 }
                 ModelMode.Ready -> Pill(action) {
-                    if (m.preset != null) vm.loadPreset(m.preset)
-                    else {
+                    if (m.preset != null) {
+                        if (m.preset.recommendedMaxTokens > vm.settingsMaxTokens) {
+                            vm.settingsMaxTokens = m.preset.recommendedMaxTokens
+                        }
+                        vm.loadPreset(m.preset)
+                    } else {
                         vm.activeModelPath = vm.absoluteModelPath(m.fileName)
                         vm.activeModelName = m.name
                         vm.loadModel(vm.activeModelPath)
@@ -1008,23 +1594,48 @@ private fun ModelCard(vm: LiteRtViewModel, m: ModelCardState) {
     }
 }
 
+@Composable
+private fun Badge(text: String) {
+    Text(
+        text,
+        color = Lr.Amber,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(Lr.AmberBg)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    )
+}
+
 private fun displayModelName(m: ModelCardState): String {
-    val raw = m.name
+    return m.name
         .removeSuffix(" SM8850")
         .removeSuffix(" sm8850")
-    return raw
 }
 
 private fun modelSizeLabel(m: ModelCardState): String {
     val desc = m.description.lowercase()
     return when {
-        "vision" in desc || m.fileName.contains("FastVLM", ignoreCase = true) ->
-            "0.5B · Vision"
-        m.fileName.contains("Qwen", ignoreCase = true) ->
-            "0.8B · Text"
-        m.fileName.contains("gemma", ignoreCase = true) || m.fileName.contains("E2B", ignoreCase = true) ->
-            "2B · Text"
         m.custom -> "Imported · ${formatBytesShort(m.approximateBytes)}"
+        m.moe -> "MoE · ${formatBytesShort(m.approximateBytes)}"
+        m.preset?.vision == true || "vision" in desc ->
+            "${guessParams(m)} · Vision"
+        m.preset?.audio == true || "audio" in desc ->
+            "${guessParams(m)} · Audio"
+        else -> "${guessParams(m)} · ${formatBytesShort(m.approximateBytes)}"
+    }
+}
+
+private fun guessParams(m: ModelCardState): String {
+    val n = (m.name + m.fileName).lowercase()
+    return when {
+        "0.5b" in n || "0.8b" in n -> if ("0.5" in n) "0.5B" else "0.8B"
+        "1.5b" in n || "1.7b" in n -> if ("1.5" in n) "1.5B" else "1.7B"
+        "2b" in n || "e2b" in n -> "2B"
+        "4b" in n || "e4b" in n -> "4B"
+        "740m" in n -> "740M"
+        "26b" in n -> "26B-A4B"
         else -> formatBytesShort(m.approximateBytes)
     }
 }
@@ -1035,79 +1646,123 @@ private fun formatBytesShort(bytes: Long): String =
 
 @Composable
 private fun SettingsSheet(vm: LiteRtViewModel) {
+    var showToken by remember { mutableStateOf(false) }
     Box(
         Modifier
             .fillMaxSize()
             .background(Color(0xCC05080C))
-            .clickable { vm.showSettings = false }
+            .clickable { vm.showSettings = false; vm.persistSettings() }
     ) {
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .heightIn(max = 640.dp)
                 .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                 .background(Lr.Surface)
                 .clickable(enabled = false) {}
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Settings", color = Lr.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                IconButton(onClick = { vm.showSettings = false }) {
+                IconButton(onClick = { vm.persistSettings(); vm.showSettings = false }) {
                     Icon(Icons.Default.Close, null, tint = Lr.Muted)
                 }
             }
-            Text("maxNumTokens", color = Lr.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1024, 2048, 4096).forEach { n ->
-                    val sel = vm.settingsMaxTokens == n
+
+            SectionLabel("Backend preference")
+            ChipRow(
+                UiBackend.entries.map { it.wire to it },
+                selected = vm.selectedBackend.wire
+            ) { vm.selectedBackend = it }
+
+            SectionLabel("Inference engine")
+            ChipRow(
+                UiEngine.entries.map { it.label to it },
+                selected = vm.selectedEngine.label
+            ) { vm.selectedEngine = it }
+
+            SectionLabel("Context / KV budget (maxNumTokens)")
+            ChipRow(
+                listOf(2048, 4096, 8192, 32768).map { it.toString() to it },
+                selected = vm.settingsMaxTokens.toString()
+            ) { vm.settingsMaxTokens = it }
+
+            SectionLabel("Thinking mode (Gemma 4 / MedGemma)")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(false to "Off", true to "On").forEach { (on, label) ->
+                    val sel = vm.thinkingEnabled == on
                     Text(
-                        n.toString(),
+                        label,
                         color = if (sel) Lr.TealDark else Lr.Text,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (sel) Lr.Teal else Color(0xFF1E2D3B))
-                            .clickable { vm.settingsMaxTokens = n }
+                            .clickable { vm.thinkingEnabled = on }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
             }
-            Text("Inference engine", color = Lr.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp))
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                UiEngine.entries.forEach { eng ->
-                    val sel = vm.selectedEngine == eng
-                    Text(
-                        eng.label,
-                        color = if (sel) Lr.TealDark else Lr.Text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (sel) Lr.Teal else Color(0xFF1E2D3B))
-                            .clickable { vm.selectedEngine = eng }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                }
+            if (vm.thinkingEnabled) {
+                SectionLabel("Thinking token budget")
+                ChipRow(
+                    listOf(256, 512, 1024, 2048).map { it.toString() to it },
+                    selected = vm.thinkingBudget.toString()
+                ) { vm.thinkingBudget = it }
             }
-            Text("Backend preference", color = Lr.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp))
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                UiBackend.entries.forEach { be ->
-                    val sel = vm.selectedBackend == be
-                    Text(
-                        be.wire,
-                        color = if (sel) Lr.TealDark else Lr.Text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (sel) Lr.Teal else Color(0xFF1E2D3B))
-                            .clickable { vm.selectedBackend = be }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                }
+
+            SectionLabel("Hugging Face token")
+            TextField(
+                value = vm.hfTokenDraft,
+                onValueChange = { vm.hfTokenDraft = it },
+                placeholder = { Text("hf_…", color = Color(0xFF64798A)) },
+                visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color(0xFF0B131B),
+                    unfocusedContainerColor = Color(0xFF0B131B),
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = Lr.Teal,
+                    focusedTextColor = Lr.Text,
+                    unfocusedTextColor = Lr.Text
+                ),
+                singleLine = true
+            )
+            Row(
+                Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Pill("Save token", filled = true) { vm.saveHfToken(vm.hfTokenDraft) }
+                Pill("Test token", outlined = true) { vm.testHfToken() }
+                Pill(if (showToken) "Hide" else "Show", outlined = true) { showToken = !showToken }
             }
-            Text("Stress KV policy", color = Lr.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp))
+            if (vm.hfTokenStatus.isNotBlank()) {
+                Text(vm.hfTokenStatus, color = Lr.Teal, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            }
+
+            SectionLabel("Custom system prompt")
+            TextField(
+                value = vm.customSystemPrompt,
+                onValueChange = { vm.customSystemPrompt = it },
+                placeholder = { Text("Used when Chat mode = Custom", color = Color(0xFF64798A)) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp).clip(RoundedCornerShape(12.dp)),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color(0xFF0B131B),
+                    unfocusedContainerColor = Color(0xFF0B131B),
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = Lr.Teal,
+                    focusedTextColor = Lr.Text,
+                    unfocusedTextColor = Lr.Text
+                ),
+                maxLines = 5
+            )
+
+            SectionLabel("Stress KV policy")
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(true to "Keep KV", false to "Reset each turn").forEach { (keep, label) ->
                     val sel = vm.stressKeepKv == keep
@@ -1124,32 +1779,255 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
                     )
                 }
             }
-            Text("Long prefill probe", color = Lr.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp))
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0, 512, 1024, 1536).forEach { n ->
-                    val sel = vm.longPrefillTokens == n
-                    val label = if (n == 0) "Off" else "$n"
-                    Text(
-                        label,
-                        color = if (sel) Lr.TealDark else Lr.Text,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (sel) Lr.Teal else Color(0xFF1E2D3B))
-                            .clickable { vm.longPrefillTokens = n }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                }
-            }
+
+            SectionLabel("Long prefill probe")
+            ChipRow(
+                listOf(0, 512, 1024, 1536).map { (if (it == 0) "Off" else "$it") to it },
+                selected = if (vm.longPrefillTokens == 0) "Off" else vm.longPrefillTokens.toString()
+            ) { vm.longPrefillTokens = it }
+
             Text(
-                "Temperature / topK / topP wire through when EngineConfig exposes sampling knobs on this pin.",
+                "Changes to backend / max tokens / thinking / system prompt apply on next Load Model.",
                 color = Lr.Faint,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
             )
+            Pill("Save & close", filled = true) {
+                vm.persistSettings()
+                vm.showSettings = false
+            }
+            Spacer(Modifier.height(12.dp))
         }
     }
+}
+
+@Composable
+private fun AddHfDialog(vm: LiteRtViewModel) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xCC05080C))
+            .clickable { vm.showAddHf = false }
+    ) {
+        Column(
+            Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth(0.92f)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Lr.Surface)
+                .clickable(enabled = false) {}
+                .padding(18.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Add Hugging Face model", color = Lr.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                IconButton(onClick = { vm.showAddHf = false }) {
+                    Icon(Icons.Default.Close, null, tint = Lr.Muted)
+                }
+            }
+            Text(
+                "Paste org/repo or a direct .litertlm URL. Gated repos need an HF token in Settings.",
+                color = Lr.Muted,
+                fontSize = 12.sp
+            )
+            TextField(
+                value = vm.hfRepoInput,
+                onValueChange = { vm.hfRepoInput = it },
+                placeholder = { Text("litert-community/medgemma-2-e4b-it-litert-lm", color = Color(0xFF64798A)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .clip(RoundedCornerShape(12.dp)),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color(0xFF0B131B),
+                    unfocusedContainerColor = Color(0xFF0B131B),
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = Lr.Teal,
+                    focusedTextColor = Lr.Text,
+                    unfocusedTextColor = Lr.Text
+                ),
+                singleLine = true
+            )
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("List .litertlm", filled = true) { vm.listHfRepo(vm.hfRepoInput) }
+                Pill(
+                    "Download URL",
+                    outlined = true
+                ) {
+                    val t = vm.hfRepoInput.trim()
+                    if (t.startsWith("http")) {
+                        val name = t.substringAfterLast('/').substringBefore('?')
+                        vm.downloadCustom(t, name)
+                    } else {
+                        vm.notice = "Enter a full https URL to download directly."
+                    }
+                }
+            }
+            if (vm.hfListingBusy) {
+                Text("Listing…", color = Lr.Amber, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            }
+            vm.hfListing.forEach { f ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF0B131B))
+                        .clickable { vm.downloadCustom(f.url, f.path.substringAfterLast('/'), f.size) }
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(f.path, color = Lr.Text, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (f.size > 0) {
+                            Text(formatBytesShort(f.size), color = Lr.Muted, fontSize = 11.sp)
+                        }
+                    }
+                    Text("Get", color = Lr.Teal, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, color = Lr.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp))
+}
+
+@Composable
+private fun <T> ChipRow(options: List<Pair<String, T>>, selected: String, onPick: (T) -> Unit) {
+    Row(
+        Modifier
+            .padding(top = 8.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { (label, value) ->
+            val sel = label == selected
+            Text(
+                label,
+                color = if (sel) Lr.TealDark else Lr.Text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (sel) Lr.Teal else Color(0xFF1E2D3B))
+                    .clickable { onPick(value) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            )
+        }
+    }
+}
+
+/** Minimal markdown: headings, lists, fenced code with copy. */
+@Composable
+private fun MarkdownBubble(text: String, onCopyCode: (String, String) -> Unit) {
+    val blocks = remember(text) { parseMarkdownBlocks(text) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        blocks.forEach { block ->
+            when (block) {
+                is MdBlock.Code -> {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF0B131B))
+                            .padding(10.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(block.lang.ifBlank { "code" }, color = Lr.Faint, fontSize = 10.sp)
+                            Icon(
+                                Icons.Default.ContentCopy,
+                                null,
+                                tint = Lr.Teal,
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clickable { onCopyCode("code", block.code) }
+                            )
+                        }
+                        SelectionContainer {
+                            Text(
+                                block.code,
+                                color = Color(0xFFEAF1F4),
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
+                    }
+                }
+                is MdBlock.Heading -> Text(
+                    block.text,
+                    color = Lr.Text,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (18 - block.level).coerceAtLeast(14).sp
+                )
+                is MdBlock.Bullet -> Text("• ${block.text}", color = Color(0xFFEAF1F4), fontSize = 14.sp, lineHeight = 21.sp)
+                is MdBlock.Paragraph -> Text(block.text, color = Color(0xFFEAF1F4), fontSize = 14.sp, lineHeight = 21.sp)
+            }
+        }
+    }
+}
+
+private sealed class MdBlock {
+    data class Paragraph(val text: String) : MdBlock()
+    data class Heading(val level: Int, val text: String) : MdBlock()
+    data class Bullet(val text: String) : MdBlock()
+    data class Code(val lang: String, val code: String) : MdBlock()
+}
+
+private fun parseMarkdownBlocks(src: String): List<MdBlock> {
+    val out = mutableListOf<MdBlock>()
+    val lines = src.replace("\r\n", "\n").split('\n')
+    var i = 0
+    val para = StringBuilder()
+    fun flushPara() {
+        val t = para.toString().trim()
+        if (t.isNotEmpty()) out += MdBlock.Paragraph(t)
+        para.clear()
+    }
+    while (i < lines.size) {
+        val line = lines[i]
+        when {
+            line.startsWith("```") -> {
+                flushPara()
+                val lang = line.removePrefix("```").trim()
+                val body = StringBuilder()
+                i++
+                while (i < lines.size && !lines[i].startsWith("```")) {
+                    if (body.isNotEmpty()) body.append('\n')
+                    body.append(lines[i])
+                    i++
+                }
+                out += MdBlock.Code(lang, body.toString())
+            }
+            line.startsWith("### ") -> {
+                flushPara(); out += MdBlock.Heading(3, line.removePrefix("### ").trim())
+            }
+            line.startsWith("## ") -> {
+                flushPara(); out += MdBlock.Heading(2, line.removePrefix("## ").trim())
+            }
+            line.startsWith("# ") -> {
+                flushPara(); out += MdBlock.Heading(1, line.removePrefix("# ").trim())
+            }
+            line.trimStart().startsWith("- ") || line.trimStart().startsWith("* ") -> {
+                flushPara()
+                val t = line.trimStart().drop(2)
+                out += MdBlock.Bullet(t)
+            }
+            line.isBlank() -> flushPara()
+            else -> {
+                if (para.isNotEmpty()) para.append(' ')
+                para.append(line.trim())
+            }
+        }
+        i++
+    }
+    flushPara()
+    if (out.isEmpty()) out += MdBlock.Paragraph(src)
+    return out
 }
 
 @Composable

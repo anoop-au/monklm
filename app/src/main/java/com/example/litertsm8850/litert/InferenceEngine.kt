@@ -19,7 +19,14 @@ interface InferenceEngine {
      * Load weights / prepare runtime. Must run on the engine single-thread dispatcher.
      * @throws Exception on hard failure after all backend attempts (LiteRT) or native error.
      */
-    suspend fun load(modelPath: String, backendLabel: String?, maxNumTokens: Int)
+    suspend fun load(
+        modelPath: String,
+        backendLabel: String?,
+        maxNumTokens: Int,
+        systemInstruction: String? = null,
+        enableThinking: Boolean = false,
+        thinkingTokenBudget: Int = 512
+    )
 
     fun resolvedBackendLabel(): String
 
@@ -30,11 +37,12 @@ interface InferenceEngine {
     suspend fun stream(
         prompt: String,
         imagePath: String?,
+        audioPath: String? = null,
         cancelFlag: AtomicBoolean,
         onChunk: (String) -> Unit
     ): StreamResult
 
-    /** Close conversation/session and open a fresh one (KV reset). */
+    /** Close conversation/session and open a fresh one (KV reset), keeping system/thinking config. */
     suspend fun resetConversation()
 
     /** Best-effort cancel of in-flight generation. */

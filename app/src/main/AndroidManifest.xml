@@ -8,6 +8,7 @@
 
     <application
         android:name=".LiteRtApp"
+        android:label="@string/app_name"
         android:icon="@drawable/ic_launcher"
         android:allowBackup="false"
         android:largeHeap="true"
@@ -33,6 +34,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:label="@string/app_name"
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|keyboard|keyboardHidden">
             <intent-filter>

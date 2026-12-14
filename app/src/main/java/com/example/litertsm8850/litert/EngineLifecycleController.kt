@@ -70,7 +70,10 @@ class EngineLifecycleController(
         requestedBackend: String?,
         statusCallback: (Bundle) -> Unit,
         maxNumTokens: Int = configuredMaxTokens,
-        engineId: String? = EngineKind.LITERT
+        engineId: String? = EngineKind.LITERT,
+        systemInstruction: String? = null,
+        enableThinking: Boolean = false,
+        thinkingTokenBudget: Int = 512
     ) = withContext(dispatcher) {
         mutex.withLock {
             teardownUnlocked()
@@ -87,7 +90,14 @@ class EngineLifecycleController(
             try {
                 val coldLoadMs = measureTimeMillis {
                     statusCallback(status("Initializing ${candidate.displayName}..."))
-                    candidate.load(modelPath, requestedBackend, configuredMaxTokens)
+                    candidate.load(
+                        modelPath = modelPath,
+                        backendLabel = requestedBackend,
+                        maxNumTokens = configuredMaxTokens,
+                        systemInstruction = systemInstruction,
+                        enableThinking = enableThinking,
+                        thinkingTokenBudget = thinkingTokenBudget
+                    )
                 }
                 engine = candidate
                 resolvedBackendLabel = candidate.resolvedBackendLabel()
@@ -123,7 +133,8 @@ class EngineLifecycleController(
     suspend fun streamPrompt(
         prompt: String,
         statusCallback: (Bundle) -> Unit,
-        imagePath: String? = null
+        imagePath: String? = null,
+        audioPath: String? = null
     ): Boolean = withContext(dispatcher) {
         mutex.withLock {
             streamPromptUnlocked(
@@ -131,7 +142,8 @@ class EngineLifecycleController(
                 statusCallback = statusCallback,
                 stressTurn = -1,
                 stressTotal = -1,
-                imagePath = imagePath
+                imagePath = imagePath,
+                audioPath = audioPath
             )
         }
     }
@@ -374,7 +386,8 @@ class EngineLifecycleController(
         statusCallback: (Bundle) -> Unit,
         stressTurn: Int,
         stressTotal: Int,
-        imagePath: String? = null
+        imagePath: String? = null,
+        audioPath: String? = null
     ): Boolean {
         val eng = engine
         if (eng == null) {
@@ -400,7 +413,12 @@ class EngineLifecycleController(
             }
         })
         return try {
-            val result = eng.stream(prompt, imagePath, cancelRequested) { text ->
+            val result = eng.stream(
+                prompt = prompt,
+                imagePath = imagePath,
+                audioPath = audioPath,
+                cancelFlag = cancelRequested
+            ) { text ->
                 if (!scope.isActive || cancelRequested.get()) {
                     eng.cancelProcess()
                     throw CancellationException("stream cancelled")

@@ -22,9 +22,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.app.ActivityManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import com.example.litertsm8850.data.AppSettings
+import com.example.litertsm8850.data.ChatHistoryStore
+import com.example.litertsm8850.data.ChatModes
+import com.example.litertsm8850.data.DocumentTextExtractor
+import com.example.litertsm8850.data.HfRepoFile
 import com.example.litertsm8850.data.MODEL_PRESETS
+import com.example.litertsm8850.data.ModelCategory
 import com.example.litertsm8850.data.ModelPreset
 import com.example.litertsm8850.data.ModelRepository
+import com.example.litertsm8850.data.NotesStore
+import com.example.litertsm8850.data.StoredChatMessage
+import com.example.litertsm8850.data.StoredConversation
 import com.example.litertsm8850.ipc.IpcKeys
 import com.example.litertsm8850.service.LiteRtInferenceService
 import kotlinx.coroutines.Dispatchers
@@ -37,10 +49,14 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
 class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
-    private val repo: ModelRepository = LiteRtApp.from(app).modelRepository
+    private val appCtx = LiteRtApp.from(app)
+    private val repo: ModelRepository = appCtx.modelRepository
+    private val settings: AppSettings = appCtx.appSettings
+    private val chatStore: ChatHistoryStore = appCtx.chatHistoryStore
     private val idGen = AtomicLong(1)
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -50,12 +66,16 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     var modelLoaded by mutableStateOf(false)
     var activeModelName by mutableStateOf("No model")
     var activeModelPath by mutableStateOf("")
-    var selectedBackend by mutableStateOf(UiBackend.AUTO)
-    var selectedEngine by mutableStateOf(UiEngine.LITERT)
+    var selectedBackend by mutableStateOf(
+        UiBackend.entries.firstOrNull { it.wire == settings.backendWire } ?: UiBackend.AUTO
+    )
+    var selectedEngine by mutableStateOf(
+        UiEngine.entries.firstOrNull { it.wire == settings.engineWire } ?: UiEngine.LITERT
+    )
     var resolvedBackend by mutableStateOf("-")
     var resolvedEngine by mutableStateOf(UiEngine.LITERT.wire)
     var kvTokens by mutableIntStateOf(0)
-    var maxTokens by mutableIntStateOf(2048)
+    var maxTokens by mutableIntStateOf(settings.maxTokens)
     var coldLoadMs by mutableLongStateOf(-1L)
     var ttftMs by mutableLongStateOf(-1L)
     var tokPerSec by mutableFloatStateOf(0f)
@@ -79,14 +99,42 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     var stressTurn by mutableIntStateOf(0)
     var stressTotal by mutableIntStateOf(0)
     var draft by mutableStateOf("")
-    var benchRepeat by mutableIntStateOf(10)
-    var stressKeepKv by mutableStateOf(true)
+    var benchRepeat by mutableIntStateOf(1)
+    var stressKeepKv by mutableStateOf(settings.stressKeepKv)
     var longPrefillTokens by mutableIntStateOf(0) // 0=off, 512/1024/1536
-    var settingsMaxTokens by mutableIntStateOf(2048)
+    var settingsMaxTokens by mutableIntStateOf(settings.maxTokens)
     var showSettings by mutableStateOf(false)
-    /** Content URI of an attached image (shown in composer; cleared after send). */
-    var pendingImageUri by mutableStateOf<Uri?>(null)
-    var pendingImageLabel by mutableStateOf<String?>(null)
+    var showAddHf by mutableStateOf(false)
+    var hfRepoInput by mutableStateOf("")
+    var hfListing by mutableStateOf<List<HfRepoFile>>(emptyList())
+    var hfListingBusy by mutableStateOf(false)
+    var hfTokenDraft by mutableStateOf(settings.hfToken)
+    var hfTokenStatus by mutableStateOf("")
+    var thinkingEnabled by mutableStateOf(settings.thinkingEnabled)
+    var thinkingBudget by mutableIntStateOf(settings.thinkingBudget)
+    var chatModeId by mutableStateOf(settings.chatModeId)
+    var customSystemPrompt by mutableStateOf(settings.customSystemPrompt)
+    var modelCategoryFilter by mutableStateOf<ModelCategory?>(null)
+    var dismissibleError by mutableStateOf<String?>(null)
+    var conversationId by mutableStateOf(UUID.randomUUID().toString())
+
+    /** Pending multimodal / document attachments for the next send. */
+    var pendingAttachments by mutableStateOf<List<PendingAttachment>>(emptyList())
+
+    // Focus session
+    var focusDurationSec by mutableIntStateOf(60)
+    var focusRemainingSec by mutableIntStateOf(60)
+    var focusRunning by mutableStateOf(false)
+    var focusWaterSounds by mutableStateOf(true)
+    var focusMotion by mutableStateOf(true)
+    private var focusJob: Job? = null
+
+    // Notes (plain notepad)
+    var notes by mutableStateOf<List<NoteItem>>(emptyList())
+    var activeNoteId by mutableStateOf<String?>(null)
+    var noteTitleDraft by mutableStateOf("")
+    var noteBodyDraft by mutableStateOf("")
+    private val notesStore: NotesStore = appCtx.notesStore
 
     val messages = mutableStateListOf<ChatMsg>()
     val history = mutableStateListOf<BenchHistory>()
@@ -109,7 +157,7 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     private var streamFlushJob: Job? = null
     private var streamStartedAtNs = 0L
     private var streamChunkCount = 0
-    private var pendingImageCachePath: String? = null
+    private var pendingMediaCachePaths: List<String> = emptyList()
 
     private val incoming = Messenger(object : Handler(Looper.getMainLooper()) {
         override fun handleMessage(msg: Message) {
@@ -154,11 +202,16 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        repo.setHfToken(settings.hfToken)
         refreshModels()
         bindEngine()
+        viewModelScope.launch { restoreChatHistory() }
+        refreshNotes()
     }
 
     override fun onCleared() {
+        focusJob?.cancel()
+        focusJob = null
         runCatching {
             outbound?.send(Message.obtain(null, IpcKeys.MSG_UNREGISTER_CLIENT).apply { replyTo = incoming })
         }
@@ -186,12 +239,105 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
         tab = t
         notice = ""
         if (t == AppTab.Models) refreshModels()
+        if (t == AppTab.Note) refreshNotes()
     }
 
     fun goToModels() {
         tab = AppTab.Models
-        notice = "Pick a model to load."
+        notice = ""
         refreshModels()
+    }
+
+    // —— Focus ——
+    fun setFocusDuration(minutes: Int) {
+        val sec = (minutes * 60).coerceIn(60, 600)
+        focusDurationSec = sec
+        if (!focusRunning) focusRemainingSec = sec
+    }
+
+    fun toggleFocus() {
+        if (focusRunning) {
+            focusJob?.cancel()
+            focusJob = null
+            focusRunning = false
+        } else {
+            if (focusRemainingSec <= 0) focusRemainingSec = focusDurationSec
+            focusRunning = true
+            focusJob = viewModelScope.launch {
+                while (isActive && focusRemainingSec > 0) {
+                    delay(1000)
+                    focusRemainingSec -= 1
+                }
+                focusRunning = false
+                focusJob = null
+            }
+        }
+    }
+
+    fun resetFocus() {
+        focusJob?.cancel()
+        focusJob = null
+        focusRunning = false
+        focusRemainingSec = focusDurationSec
+    }
+
+    fun focusClockLabel(): String {
+        val s = focusRemainingSec.coerceAtLeast(0)
+        return "%d:%02d".format(s / 60, s % 60)
+    }
+
+    // —— Notes ——
+    fun refreshNotes() {
+        notes = notesStore.list()
+        val id = activeNoteId
+        if (id != null) {
+            val n = notesStore.get(id)
+            if (n != null) {
+                noteTitleDraft = n.title
+                noteBodyDraft = n.body
+            }
+        }
+    }
+
+    fun newNote() {
+        val n = notesStore.create(title = "Untitled", body = "")
+        activeNoteId = n.id
+        noteTitleDraft = n.title
+        noteBodyDraft = n.body
+        notes = notesStore.list()
+    }
+
+    fun openNote(id: String) {
+        val n = notesStore.get(id) ?: return
+        activeNoteId = n.id
+        noteTitleDraft = n.title
+        noteBodyDraft = n.body
+    }
+
+    fun saveActiveNote() {
+        val id = activeNoteId ?: return
+        val title = noteTitleDraft.ifBlank {
+            noteBodyDraft.lineSequence().firstOrNull()?.take(48)?.ifBlank { null } ?: "Untitled"
+        }
+        notesStore.save(NoteItem(id, title, noteBodyDraft, System.currentTimeMillis()))
+        noteTitleDraft = title
+        notes = notesStore.list()
+    }
+
+    fun deleteActiveNote() {
+        val id = activeNoteId ?: return
+        notesStore.delete(id)
+        activeNoteId = null
+        noteTitleDraft = ""
+        noteBodyDraft = ""
+        notes = notesStore.list()
+    }
+
+    fun closeNote() {
+        if (activeNoteId != null) saveActiveNote()
+        activeNoteId = null
+        noteTitleDraft = ""
+        noteBodyDraft = ""
     }
 
     fun loadModel(path: String = activeModelPath) {
@@ -199,8 +345,25 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
             notice = "Pick or download a model first."
             return
         }
+        // MoE OOM guard — refuse load when free mem is clearly insufficient.
+        val preset = MODEL_PRESETS.firstOrNull { absoluteModelPath(it.fileName) == path || it.fileName == File(path).name }
+        if (preset?.moe == true) {
+            val availMb = availableRamMb()
+            if (availMb in 1 until 16_000) {
+                dismissibleError =
+                    "MoE model ${preset.name} likely needs 24–36 GB resident RAM. Device free≈${availMb} MB. Flash-streaming runner not wired yet."
+                notice = dismissibleError!!
+                return
+            }
+        }
+        if (preset?.recommendedMaxTokens != null && settingsMaxTokens < preset.recommendedMaxTokens) {
+            // Soft nudge only
+            notice = "Hint: ${preset.name} prefers maxNumTokens≥${preset.recommendedMaxTokens}"
+        }
         activeModelPath = path
         activeModelName = File(path).nameWithoutExtension.ifBlank { File(path).name }
+        persistSettings()
+        val system = ChatModes.resolveSystemInstruction(chatModeId, customSystemPrompt)
         notice = "Loading $activeModelName via ${selectedEngine.label}…"
         sendIpc(
             IpcKeys.MSG_LOAD_MODEL,
@@ -209,6 +372,9 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
                 putString(IpcKeys.KEY_BACKEND, selectedBackend.wire)
                 putString(IpcKeys.KEY_ENGINE, selectedEngine.wire)
                 putInt(IpcKeys.KEY_MAX_TOKENS, settingsMaxTokens)
+                putString(IpcKeys.KEY_SYSTEM_INSTRUCTION, system)
+                putBoolean(IpcKeys.KEY_ENABLE_THINKING, thinkingEnabled)
+                putInt(IpcKeys.KEY_THINKING_BUDGET, thinkingBudget)
             }
         )
     }
@@ -238,14 +404,21 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun stopAndPurge() {
-        messages.clear()
+        viewModelScope.launch { persistChatHistory() }
         kvTokens = 0
         modelLoaded = false
         sending = false
         stressActive = false
-        notice = "Chat cleared and model purged from memory."
+        notice = "Model purged from :ai. Chat history kept on device."
         sendIpc(IpcKeys.MSG_STOP_AND_PURGE, Bundle.EMPTY)
         unbindAndRebindLater()
+    }
+
+    fun clearChat() {
+        messages.clear()
+        conversationId = UUID.randomUUID().toString()
+        viewModelScope.launch { chatStore.clearActive() }
+        notice = "Chat cleared."
     }
 
     fun cancelGeneration() {
@@ -254,52 +427,116 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setPendingImage(uri: Uri?) {
-        pendingImageUri = uri
-        pendingImageLabel = uri?.lastPathSegment
-        pendingImageCachePath = null
-        notice = if (uri != null) {
-            "Image attached: ${uri.lastPathSegment ?: "image"} (sent with next prompt)"
-        } else {
-            "Image cleared"
+        if (uri == null) return
+        val label = uri.lastPathSegment ?: "image"
+        pendingAttachments = pendingAttachments + PendingAttachment(AttachmentKind.Image, uri, label)
+        notice = "Image attached: $label"
+    }
+
+    fun setPendingAudio(uri: Uri?) {
+        if (uri == null) return
+        val label = uri.lastPathSegment ?: "audio"
+        pendingAttachments = pendingAttachments + PendingAttachment(AttachmentKind.Audio, uri, label)
+        notice = "Audio attached: $label"
+    }
+
+    fun setPendingDocument(uri: Uri?) {
+        if (uri == null) return
+        viewModelScope.launch {
+            runCatching {
+                val budgetChars = (settingsMaxTokens * 3).coerceIn(2000, 48_000)
+                DocumentTextExtractor.extract(
+                    getApplication<Application>().contentResolver,
+                    uri,
+                    maxChars = budgetChars
+                )
+            }.onSuccess { doc ->
+                pendingAttachments = pendingAttachments + PendingAttachment(
+                    kind = AttachmentKind.Document,
+                    uri = uri,
+                    label = doc.fileName,
+                    estimatedTokens = doc.estimatedTokens,
+                    extractedText = doc.text
+                )
+                notice = "Document ${doc.fileName} · ~${doc.estimatedTokens} tok"
+            }.onFailure {
+                dismissibleError = "Document extract failed: ${it.message}"
+                notice = dismissibleError!!
+            }
         }
     }
 
-    fun clearPendingImage() {
-        pendingImageUri = null
-        pendingImageLabel = null
-        pendingImageCachePath?.let { runCatching { File(it).delete() } }
-        pendingImageCachePath = null
+    fun clearPendingAttachments() {
+        pendingMediaCachePaths.forEach { runCatching { File(it).delete() } }
+        pendingMediaCachePaths = emptyList()
+        pendingAttachments = emptyList()
+    }
+
+    fun removePendingAttachment(index: Int) {
+        if (index !in pendingAttachments.indices) return
+        pendingAttachments = pendingAttachments.toMutableList().also { it.removeAt(index) }
     }
 
     fun sendPrompt() {
         val text = draft.trim()
-        if ((text.isEmpty() && pendingImageUri == null) || sending) return
+        val atts = pendingAttachments
+        if ((text.isEmpty() && atts.isEmpty()) || sending) return
         if (!modelLoaded) {
             notice = "Load a model first."
             return
         }
         notice = ""
         draft = ""
-        val imageUri = pendingImageUri
-        val imageLabel = pendingImageLabel
-        pendingImageUri = null
-        pendingImageLabel = null
+        pendingAttachments = emptyList()
+
+        val docTexts = atts.filter { it.kind == AttachmentKind.Document }.mapNotNull { it.extractedText }
+        val baseUser = when {
+            text.isNotBlank() -> text
+            atts.any { it.kind == AttachmentKind.Image } -> "Describe the image."
+            atts.any { it.kind == AttachmentKind.Audio } -> "Transcribe or describe the audio."
+            docTexts.isNotEmpty() -> "Summarize the attached document(s)."
+            else -> text
+        }
+        val promptCore = buildString {
+            if (docTexts.isNotEmpty()) {
+                append("Attached document context:\n")
+                docTexts.forEachIndexed { i, t ->
+                    append("--- doc "); append(i + 1); append(" ---\n")
+                    append(t); append("\n")
+                }
+                append("\n")
+            }
+            append(baseUser)
+        }
         val prompt = if (longPrefillTokens > 0) {
             buildString {
-                append(if (text.isBlank()) "Describe the image." else text)
+                append(promptCore)
                 append("\n\n")
-                // ~4 chars/token padding for long-prefill probe
                 val pad = "lorem ".repeat((longPrefillTokens * 4) / 6)
                 append(pad.take(longPrefillTokens * 4))
             }
-        } else {
-            if (text.isBlank()) "Describe the image." else text
+        } else promptCore
+
+        val attLabels = atts.joinToString { a ->
+            when (a.kind) {
+                AttachmentKind.Image -> "image:${a.label}"
+                AttachmentKind.Audio -> "audio:${a.label}"
+                AttachmentKind.Document -> "doc:${a.label}(~${a.estimatedTokens}tok)"
+            }
         }
         val userShown = buildString {
-            append(if (text.isBlank()) "Describe the image." else text)
-            if (imageLabel != null) append("\n[image: $imageLabel]")
+            append(baseUser)
+            if (attLabels.isNotEmpty()) append("\n[$attLabels]")
         }
-        messages.add(ChatMsg(idGen.getAndIncrement(), MsgRole.User, userShown))
+        messages.add(
+            ChatMsg(
+                id = idGen.getAndIncrement(),
+                role = MsgRole.User,
+                text = userShown,
+                attachmentLabel = attLabels.ifBlank { null }
+            )
+        )
+        viewModelScope.launch { persistChatHistory() }
         sending = true
         streamingAssistantId = null
         streamBuf.clear()
@@ -307,7 +544,6 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
         streamStartedAtNs = System.nanoTime()
         val turns = benchRepeat
         if (turns > 1) {
-            // Multimodal stress not supported — text-only stress path
             stressActive = true
             stressTurn = 0
             stressTotal = turns
@@ -322,24 +558,26 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             stressActive = false
             viewModelScope.launch {
-                val imagePath = imageUri?.let { cacheImageForIpc(it) }
-                pendingImageCachePath = imagePath
+                val imagePath = atts.firstOrNull { it.kind == AttachmentKind.Image }?.let { cacheMediaForIpc(it.uri, "img") }
+                val audioPath = atts.firstOrNull { it.kind == AttachmentKind.Audio }?.let { cacheMediaForIpc(it.uri, "aud") }
+                pendingMediaCachePaths = listOfNotNull(imagePath, audioPath)
                 sendIpc(
                     IpcKeys.MSG_PROMPT,
                     Bundle().apply {
                         putString(IpcKeys.KEY_PROMPT, prompt)
                         if (imagePath != null) putString(IpcKeys.KEY_IMAGE_PATH, imagePath)
+                        if (audioPath != null) putString(IpcKeys.KEY_AUDIO_PATH, audioPath)
                     }
                 )
             }
         }
     }
 
-    /** Copy content URI into app cache so :ai can open it as ImageFile. */
-    private suspend fun cacheImageForIpc(uri: Uri): String? = withContext(Dispatchers.IO) {
+    /** Copy content URI into app cache so :ai can open it as ImageFile/AudioFile. */
+    private suspend fun cacheMediaForIpc(uri: Uri, prefix: String): String? = withContext(Dispatchers.IO) {
         runCatching {
-            val dir = File(getApplication<Application>().cacheDir, "prompt_images").apply { mkdirs() }
-            val out = File(dir, "img_${System.currentTimeMillis()}.bin")
+            val dir = File(getApplication<Application>().cacheDir, "prompt_media").apply { mkdirs() }
+            val out = File(dir, "${prefix}_${System.currentTimeMillis()}.bin")
             getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
                 out.outputStream().use { output -> input.copyTo(output) }
             } ?: return@runCatching null
@@ -394,7 +632,9 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
                         "${preset.name} download paused."
                     }
                 } else {
-                    "Download failed: ${it.message}"
+                    val msg = "Download failed: ${it.message}"
+                    dismissibleError = msg
+                    msg
                 }
                 refreshModels()
             }
@@ -404,18 +644,159 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
         refreshModels()
     }
 
+    fun downloadCustom(url: String, fileName: String, approxBytes: Long = 0L) {
+        val preset = ModelPreset(
+            name = fileName,
+            description = "Custom HF download",
+            url = url,
+            fileName = fileName,
+            approximateBytes = approxBytes.coerceAtLeast(1L)
+        )
+        startDownload(preset)
+        showAddHf = false
+    }
+
+    fun listHfRepo(repoOrUrl: String) {
+        hfListingBusy = true
+        hfListing = emptyList()
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { repo.listHfLitertlmFiles(repoOrUrl) }
+            }.onSuccess {
+                hfListing = it
+                if (it.isEmpty()) notice = "No .litertlm files in repo."
+            }.onFailure {
+                dismissibleError = it.message
+                notice = it.message ?: "HF list failed"
+            }
+            hfListingBusy = false
+        }
+    }
+
+    fun saveHfToken(token: String) {
+        hfTokenDraft = token.trim()
+        settings.hfToken = hfTokenDraft
+        repo.setHfToken(hfTokenDraft)
+        notice = if (hfTokenDraft.isBlank()) "HF token cleared" else "HF token saved (encrypted)"
+    }
+
+    fun testHfToken() {
+        val tok = hfTokenDraft.trim()
+        if (tok.isBlank()) {
+            hfTokenStatus = "Enter a token first"
+            return
+        }
+        hfTokenStatus = "Testing…"
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { repo.testHfToken(tok) } }
+                .onSuccess {
+                    hfTokenStatus = "OK · ${it.name} (${it.type})"
+                    saveHfToken(tok)
+                }
+                .onFailure { hfTokenStatus = it.message ?: "failed" }
+        }
+    }
+
+    fun persistSettings() {
+        settings.maxTokens = settingsMaxTokens
+        settings.backendWire = selectedBackend.wire
+        settings.engineWire = selectedEngine.wire
+        settings.thinkingEnabled = thinkingEnabled
+        settings.thinkingBudget = thinkingBudget
+        settings.chatModeId = chatModeId
+        settings.customSystemPrompt = customSystemPrompt
+        settings.stressKeepKv = stressKeepKv
+        settings.hfToken = hfTokenDraft
+        repo.setHfToken(hfTokenDraft)
+    }
+
+    fun setChatMode(id: String) {
+        chatModeId = id
+        settings.chatModeId = id
+        notice = "Chat mode: ${ChatModes.byId(id).label} (applies on next Load)"
+    }
+
+    fun availableRamMb(): Long {
+        val am = getApplication<Application>().getSystemService(ActivityManager::class.java) ?: return -1L
+        val info = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
+        return info.availMem / (1024L * 1024L)
+    }
+
+    fun copyToClipboard(label: String, text: String) {
+        val cm = getApplication<Application>().getSystemService(ClipboardManager::class.java)
+        cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+        notice = "Copied $label"
+    }
+
+    fun exportActiveChatMarkdown() {
+        viewModelScope.launch {
+            val conv = currentStoredConversation()
+            val md = chatStore.exportMarkdown(conv)
+            copyToClipboard("chat.md", md)
+        }
+    }
+
+    private suspend fun persistChatHistory() {
+        chatStore.saveActive(currentStoredConversation())
+    }
+
+    private fun currentStoredConversation(): StoredConversation {
+        val title = messages.firstOrNull { it.role == MsgRole.User }?.text?.take(48) ?: "Chat"
+        return StoredConversation(
+            id = conversationId,
+            title = title,
+            updatedAtMs = System.currentTimeMillis(),
+            modeId = chatModeId,
+            messages = messages.map {
+                StoredChatMessage(
+                    id = it.id,
+                    role = if (it.role == MsgRole.User) "user" else "assistant",
+                    text = it.text,
+                    meta = it.meta,
+                    attachmentLabel = it.attachmentLabel
+                )
+            }
+        )
+    }
+
+    private suspend fun restoreChatHistory() {
+        val conv = chatStore.loadActive() ?: return
+        conversationId = conv.id
+        chatModeId = conv.modeId
+        messages.clear()
+        conv.messages.forEach { m ->
+            messages.add(
+                ChatMsg(
+                    id = m.id.takeIf { it > 0 } ?: idGen.getAndIncrement(),
+                    role = if (m.role.equals("user", true)) MsgRole.User else MsgRole.Assistant,
+                    text = m.text,
+                    meta = m.meta,
+                    attachmentLabel = m.attachmentLabel
+                )
+            )
+            if (m.id >= idGen.get()) idGen.set(m.id + 1)
+        }
+    }
+
     fun importModel(uri: Uri) {
         viewModelScope.launch {
-            val name = "imported-${System.currentTimeMillis()}.litertlm"
+            val display = withContext(Dispatchers.IO) {
+                repo.queryDisplayName(uri) ?: "imported-${System.currentTimeMillis()}.litertlm"
+            }
+            val name = ModelRepository.sanitizeFileName(display)
             runCatching { withContext(Dispatchers.IO) { repo.importFromUri(uri, name) } }
                 .onSuccess { file ->
                     activeModelPath = file.absolutePath
-                    activeModelName = file.name
+                    activeModelName = file.nameWithoutExtension
                     notice = "Imported ${file.name}"
                     refreshModels()
                     loadModel(file.absolutePath)
                 }
-                .onFailure { notice = "Import failed: ${it.message}" }
+                .onFailure {
+                    dismissibleError = "Import failed: ${it.message}"
+                    notice = dismissibleError!!
+                }
         }
     }
 
@@ -935,6 +1316,7 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
             val idx = messages.indexOfLast { it.id == id }
             if (idx >= 0) messages[idx] = messages[idx].copy(meta = meta)
         }
+        viewModelScope.launch { persistChatHistory() }
         history.add(
             0,
             BenchHistory(
@@ -1004,67 +1386,64 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
         MODEL_PRESETS.forEach { preset ->
             val file = installed[preset.fileName]
             val downloading = downloadJobs[preset.fileName]?.isActive == true
+            fun base(
+                mode: ModelMode,
+                status: String,
+                detail: String,
+                progress: Float,
+                supportsResume: Boolean = true
+            ) = ModelCardState(
+                key = preset.fileName,
+                name = preset.name,
+                fileName = preset.fileName,
+                description = preset.description,
+                approximateBytes = preset.approximateBytes,
+                preset = preset,
+                mode = mode,
+                status = status,
+                detail = detail,
+                progress = progress,
+                custom = false,
+                supportsResume = supportsResume,
+                category = preset.category,
+                gated = preset.gated,
+                moe = preset.moe,
+                singleTurnWarning = preset.singleTurnWarning
+            )
             cards += when {
                 downloading -> {
                     val existing = modelCards.find { it.fileName == preset.fileName }
-                    ModelCardState(
-                        key = preset.fileName,
-                        name = preset.name,
-                        fileName = preset.fileName,
-                        description = preset.description,
-                        approximateBytes = preset.approximateBytes,
-                        preset = preset,
+                    base(
                         mode = ModelMode.Downloading,
                         status = "Downloading",
                         detail = existing?.detail ?: "Starting…",
                         progress = existing?.progress ?: 0f,
-                        custom = false,
                         supportsResume = resumeByFile[preset.fileName]
                             ?: existing?.supportsResume
                             ?: true
                     )
                 }
                 file != null && activeModelPath == file.absolutePath && modelLoaded ->
-                    ModelCardState(
-                        key = preset.fileName,
-                        name = preset.name,
-                        fileName = preset.fileName,
-                        description = preset.description,
-                        approximateBytes = preset.approximateBytes,
-                        preset = preset,
+                    base(
                         mode = ModelMode.Loaded,
                         status = "Loaded",
                         detail = "Ready on $resolvedBackend",
-                        progress = 1f,
-                        custom = false
+                        progress = 1f
                     )
                 file != null ->
-                    ModelCardState(
-                        key = preset.fileName,
-                        name = preset.name,
-                        fileName = preset.fileName,
-                        description = preset.description,
-                        approximateBytes = preset.approximateBytes,
-                        preset = preset,
+                    base(
                         mode = ModelMode.Ready,
                         status = "Ready to load",
                         detail = "On device · ${file.length() / 1_000_000} MB",
-                        progress = 1f,
-                        custom = false
+                        progress = 1f
                     )
                 else ->
-                    ModelCardState(
-                        key = preset.fileName,
-                        name = preset.name,
-                        fileName = preset.fileName,
-                        description = preset.description,
-                        approximateBytes = preset.approximateBytes,
-                        preset = preset,
+                    base(
                         mode = ModelMode.Needs,
-                        status = "Needs download",
-                        detail = formatSize(preset.approximateBytes) + " · Not on device",
-                        progress = 0f,
-                        custom = false
+                        status = if (preset.gated) "Needs download · gated" else "Needs download",
+                        detail = formatSize(preset.approximateBytes) + " · Not on device" +
+                            if (preset.moe) " · MoE OOM risk" else "",
+                        progress = 0f
                     )
             }
         }
@@ -1151,7 +1530,11 @@ data class ModelCardState(
     val progress: Float,
     val custom: Boolean,
     /** Per-download: false when server returned HTTP 200 (no Range) — show Cancel not Pause. */
-    val supportsResume: Boolean = true
+    val supportsResume: Boolean = true,
+    val category: ModelCategory = ModelCategory.Fast,
+    val gated: Boolean = false,
+    val moe: Boolean = false,
+    val singleTurnWarning: Boolean = false
 )
 
 data class MatrixRow(

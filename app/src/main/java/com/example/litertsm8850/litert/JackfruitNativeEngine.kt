@@ -30,7 +30,14 @@ class JackfruitNativeEngine : InferenceEngine {
         notes = "M1 hw_probe + M2 kernel_bench only; full decode not wired"
     )
 
-    override suspend fun load(modelPath: String, backendLabel: String?, maxNumTokens: Int) {
+    override suspend fun load(
+        modelPath: String,
+        backendLabel: String?,
+        maxNumTokens: Int,
+        systemInstruction: String?,
+        enableThinking: Boolean,
+        thinkingTokenBudget: Int
+    ) {
         ensureNativeLoaded()
         maxTokens = maxNumTokens.coerceIn(contextTokenBounds())
         val file = File(modelPath)
@@ -59,6 +66,7 @@ class JackfruitNativeEngine : InferenceEngine {
     override suspend fun stream(
         prompt: String,
         imagePath: String?,
+        audioPath: String?,
         cancelFlag: AtomicBoolean,
         onChunk: (String) -> Unit
     ): StreamResult {

@@ -3,11 +3,13 @@ package com.example.litertsm8850.litert
 import android.content.Context
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.ThinkingConfig
 import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 import java.io.File
@@ -29,8 +31,12 @@ class LiteRtEngineAdapter(
     private var conversation: Conversation? = null
     private var resolvedLabel: String = "none"
     private var maxTokens: Int = EngineLifecycleController.DEFAULT_MAX_TOKENS
+    private var systemInstruction: String? = null
+    private var enableThinking: Boolean = false
+    private var thinkingBudget: Int = 512
 
-    override fun contextTokenBounds(): IntRange = 512..8192
+    // Wider upper bound so Settings can pass 8192 / 32768 for long-context experiments.
+    override fun contextTokenBounds(): IntRange = 512..32768
 
     override fun capabilities(): EngineCapabilities = EngineCapabilities(
         supportsStreaming = true,
@@ -40,8 +46,18 @@ class LiteRtEngineAdapter(
         notes = "litertlm-android 0.20.0 baseline"
     )
 
-    override suspend fun load(modelPath: String, backendLabel: String?, maxNumTokens: Int) {
+    override suspend fun load(
+        modelPath: String,
+        backendLabel: String?,
+        maxNumTokens: Int,
+        systemInstruction: String?,
+        enableThinking: Boolean,
+        thinkingTokenBudget: Int
+    ) {
         teardown()
+        this.systemInstruction = systemInstruction?.trim()?.takeIf { it.isNotEmpty() }
+        this.enableThinking = enableThinking
+        this.thinkingBudget = thinkingTokenBudget.coerceIn(64, 4096)
         maxTokens = maxNumTokens.coerceIn(contextTokenBounds())
         val file = File(modelPath)
         if (!file.isFile) throw IllegalArgumentException("Model not found: $modelPath")
@@ -52,16 +68,20 @@ class LiteRtEngineAdapter(
         measureTimeMillis {
             for (backend in backends) {
                 try {
+                    val vision = if (looksMultimodal(modelPath)) backend else null
+                    val audio = if (looksAudio(modelPath)) backend else null
                     val config = EngineConfig(
                         modelPath = file.absolutePath,
                         backend = backend,
+                        visionBackend = vision,
+                        audioBackend = audio,
                         maxNumTokens = maxTokens,
                         cacheDir = context.cacheDir.absolutePath
                     )
                     val newEngine = Engine(config).apply { initialize() }
                     engine = newEngine
                     resolvedLabel = backend.name
-                    conversation = newEngine.createConversation(ConversationConfig())
+                    conversation = newEngine.createConversation(buildConversationConfig())
                     lastError = null
                     break
                 } catch (t: Throwable) {
@@ -84,6 +104,7 @@ class LiteRtEngineAdapter(
     override suspend fun stream(
         prompt: String,
         imagePath: String?,
+        audioPath: String?,
         cancelFlag: AtomicBoolean,
         onChunk: (String) -> Unit
     ): StreamResult {
@@ -94,7 +115,7 @@ class LiteRtEngineAdapter(
         var firstTokenNs = -1L
         var chunks = 0
         return try {
-            val message = buildUserMessage(prompt, imagePath)
+            val message = buildUserMessage(prompt, imagePath, audioPath)
             conv.sendMessageAsync(message).collect { chunk ->
                 if (cancelFlag.get()) {
                     runCatching { conv.cancelProcess() }
@@ -110,7 +131,6 @@ class LiteRtEngineAdapter(
             val ttftMs = if (firstTokenNs > 0) (firstTokenNs - startedAt) / 1_000_000 else -1L
             val decodeMs = if (firstTokenNs > 0) (endNs - firstTokenNs) / 1_000_000 else 0L
             val generated = chunks.coerceAtLeast(if (chunks > 0) 1 else 0)
-            // Prefer chunk-based decode tok count (existing contract); prompt estimate separate.
             val decodeToks = (chunks - 1).coerceAtLeast(if (chunks > 0) 1 else 0)
             StreamResult(
                 ok = true,
@@ -132,7 +152,7 @@ class LiteRtEngineAdapter(
 
     override suspend fun resetConversation() {
         runCatching { conversation?.close() }
-        conversation = engine?.createConversation(ConversationConfig())
+        conversation = engine?.createConversation(buildConversationConfig())
     }
 
     override fun cancelProcess() {
@@ -141,6 +161,23 @@ class LiteRtEngineAdapter(
 
     override fun close() {
         teardown()
+    }
+
+    private fun buildConversationConfig(): ConversationConfig {
+        val sys = systemInstruction
+        val thinking = if (enableThinking) {
+            ThinkingConfig(enableThinking = true, thinkingTokenBudget = thinkingBudget)
+        } else {
+            ThinkingConfig(enableThinking = false)
+        }
+        return if (sys != null) {
+            ConversationConfig(
+                systemInstruction = Contents.of(sys),
+                thinkingConfig = thinking
+            )
+        } else {
+            ConversationConfig(thinkingConfig = thinking)
+        }
     }
 
     private fun teardown() {
@@ -153,12 +190,17 @@ class LiteRtEngineAdapter(
         resolvedLabel = "none"
     }
 
-    private fun buildUserMessage(prompt: String, imagePath: String?): Message {
-        val path = imagePath?.takeIf { it.isNotBlank() && File(it).isFile }
-        return if (path != null) {
-            Message.of(Content.Text(prompt), Content.ImageFile(path))
-        } else {
-            Message.user(prompt)
+    private fun buildUserMessage(prompt: String, imagePath: String?, audioPath: String?): Message {
+        val parts = mutableListOf<Content>()
+        if (prompt.isNotBlank()) parts += Content.Text(prompt)
+        val img = imagePath?.takeIf { it.isNotBlank() && File(it).isFile }
+        if (img != null) parts += Content.ImageFile(img)
+        val aud = audioPath?.takeIf { it.isNotBlank() && File(it).isFile }
+        if (aud != null) parts += Content.AudioFile(aud)
+        return when {
+            parts.isEmpty() -> Message.user(prompt.ifBlank { " " })
+            parts.size == 1 && parts[0] is Content.Text -> Message.user(prompt)
+            else -> Message.of(*parts.toTypedArray())
         }
     }
 
@@ -174,6 +216,17 @@ class LiteRtEngineAdapter(
                 else -> cpu
             }
         }
+    }
+
+    private fun looksMultimodal(path: String): Boolean {
+        val n = path.lowercase()
+        return listOf("fastvlm", "vision", "vl_", "-vl", "gemma-4", "medgemma", "e2b", "e4b")
+            .any { it in n }
+    }
+
+    private fun looksAudio(path: String): Boolean {
+        val n = path.lowercase()
+        return listOf("audio", "lfm2.5-audio", "gemma-4").any { it in n }
     }
 
     private fun estimateTokens(text: String): Int = (text.length / 4).coerceAtLeast(1)

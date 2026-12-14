@@ -76,8 +76,20 @@ class LiteRtInferenceService : Service() {
                     val backend = msg.data.getString(IpcKeys.KEY_BACKEND)
                     val engine = msg.data.getString(IpcKeys.KEY_ENGINE) ?: EngineKind.LITERT
                     val maxTok = msg.data.getInt(IpcKeys.KEY_MAX_TOKENS, EngineLifecycleController.DEFAULT_MAX_TOKENS)
+                    val system = msg.data.getString(IpcKeys.KEY_SYSTEM_INSTRUCTION)
+                    val thinking = msg.data.getBoolean(IpcKeys.KEY_ENABLE_THINKING, false)
+                    val thinkBudget = msg.data.getInt(IpcKeys.KEY_THINKING_BUDGET, 512)
                     serviceScope.launch {
-                        engineController.loadModel(path, backend, ::broadcastStatus, maxTok, engine)
+                        engineController.loadModel(
+                            modelPath = path,
+                            requestedBackend = backend,
+                            statusCallback = ::broadcastStatus,
+                            maxNumTokens = maxTok,
+                            engineId = engine,
+                            systemInstruction = system,
+                            enableThinking = thinking,
+                            thinkingTokenBudget = thinkBudget
+                        )
                     }
                 }
                 IpcKeys.MSG_RESET_KV -> {
@@ -88,8 +100,9 @@ class LiteRtInferenceService : Service() {
                 IpcKeys.MSG_PROMPT -> {
                     val prompt = msg.data.getString(IpcKeys.KEY_PROMPT) ?: return
                     val imagePath = msg.data.getString(IpcKeys.KEY_IMAGE_PATH)
+                    val audioPath = msg.data.getString(IpcKeys.KEY_AUDIO_PATH)
                     serviceScope.launch {
-                        engineController.streamPrompt(prompt, ::broadcastStatus, imagePath)
+                        engineController.streamPrompt(prompt, ::broadcastStatus, imagePath, audioPath)
                     }
                 }
                 IpcKeys.MSG_RUN_STRESS_TEST -> {

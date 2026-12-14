@@ -31,6 +31,13 @@ object AiServiceContract {
     const val KEY_PROMPT = "prompt"
     /** Absolute path to a cached image file for multimodal prompts (FastVLM). */
     const val KEY_IMAGE_PATH = "image_path"
+    /** Absolute path to a cached audio file (wav/pcm) for audio-capable models. */
+    const val KEY_AUDIO_PATH = "audio_path"
+    /** Optional system instruction applied at load / conversation create. */
+    const val KEY_SYSTEM_INSTRUCTION = "system_instruction"
+    /** Bounded thinking (Gemma 4 / MedGemma). */
+    const val KEY_ENABLE_THINKING = "enable_thinking"
+    const val KEY_THINKING_BUDGET = "thinking_budget"
     const val KEY_STRESS_TURNS = "stress_turns"
     const val KEY_STRESS_KEEP_KV = "stress_keep_kv"
     const val KEY_STRESS_FINAL = "stress_final"
