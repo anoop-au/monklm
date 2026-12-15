@@ -64,6 +64,13 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     var notice by mutableStateOf("")
     var boundState by mutableStateOf(false)
     var modelLoaded by mutableStateOf(false)
+    var enginePhase by mutableStateOf<EnginePhase>(EnginePhase.Unloaded)
+    var backendNote by mutableStateOf<String?>(null)
+    var deviceProfile by mutableStateOf(DeviceProfile(0L, 0L, 0L))
+    var compatibleOnly by mutableStateOf(true)
+    /** File name whose last download was blocked but may be overridden. */
+    var ramOverrideFile by mutableStateOf<String?>(null)
+    private var loadWatchdog: Job? = null
     var activeModelName by mutableStateOf("No model")
     var activeModelPath by mutableStateOf("")
     var selectedBackend by mutableStateOf(
@@ -202,7 +209,13 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
                 IpcKeys.MSG_STATUS -> onStatus(d)
                 IpcKeys.MSG_TELEMETRY -> onTelemetry(d)
                 IpcKeys.MSG_ERROR -> {
-                    notice = "Error: ${d.getString(IpcKeys.KEY_ERROR)}"
+                    val reason = d.getString(IpcKeys.KEY_ERROR) ?: "Engine error"
+                    notice = "Error: $reason"
+                    dismissibleError = reason
+                    if (enginePhase is EnginePhase.Initializing) {
+                        val id = (enginePhase as EnginePhase.Initializing).modelId
+                        failLoad(id, reason)
+                    }
                     sending = false
                     stressActive = false
                     streamingAssistantId = null
@@ -227,6 +240,8 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
             bound = false
             boundState = false
             modelLoaded = false
+            enginePhase = EnginePhase.Unloaded
+            loadWatchdog?.cancel()
             resolvedBackend = "none"
             kvTokens = 0
             sending = false
@@ -238,6 +253,7 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         repo.setHfToken(settings.hfToken)
+        refreshDeviceProfile()
         refreshModels()
         bindEngine()
         viewModelScope.launch { restoreChatHistory() }
@@ -245,6 +261,7 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        loadWatchdog?.cancel()
         focusJob?.cancel()
         focusJob = null
         runCatching {
@@ -395,35 +412,47 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadModel(path: String = activeModelPath) {
+        if (enginePhase is EnginePhase.Initializing) return
         if (path.isBlank()) {
             notice = "Pick or download a model first."
+            dismissibleError = notice
             return
         }
-        // MoE OOM guard — refuse load when free mem is clearly insufficient.
-        val preset = MODEL_PRESETS.firstOrNull { absoluteModelPath(it.fileName) == path || it.fileName == File(path).name }
-        if (preset?.moe == true) {
-            val availMb = availableRamMb()
-            if (availMb in 1 until 16_000) {
-                dismissibleError =
-                    "MoE model ${preset.name} likely needs 24–36 GB resident RAM. Device free≈${availMb} MB. Flash-streaming runner not wired yet."
-                notice = dismissibleError!!
+        refreshDeviceProfile()
+        val file = File(path)
+        val preset = MODEL_PRESETS.firstOrNull {
+            absoluteModelPath(it.fileName) == path || it.fileName == file.name
+        }
+        val bytes = if (file.isFile) file.length() else preset?.approximateBytes ?: 0L
+        val tokens = preset?.recommendedMaxTokens ?: settingsMaxTokens
+        when (val gate = DeviceCapability.gateLoad(deviceProfile, bytes, tokens)) {
+            is LoadGate.Block -> {
+                dismissibleError = gate.message
+                notice = gate.message
+                enginePhase = EnginePhase.Error(file.name, gate.message)
                 return
             }
-        }
-        if (preset?.recommendedMaxTokens != null && settingsMaxTokens < preset.recommendedMaxTokens) {
-            // Soft nudge only
-            notice = "Hint: ${preset.name} prefers maxNumTokens≥${preset.recommendedMaxTokens}"
+            LoadGate.Allow -> Unit
         }
         activeModelPath = path
-        activeModelName = File(path).nameWithoutExtension.ifBlank { File(path).name }
+        activeModelName = preset?.name ?: file.nameWithoutExtension.ifBlank { file.name }
         persistSettings()
+        val modelId = file.name.ifBlank { activeModelName }
+        val backend = selectedBackend.wire
+        backendNote = null
+        enginePhase = EnginePhase.Initializing(
+            modelId = modelId,
+            backend = backend,
+            progressMessage = LoadMessages.mapping(bytes, backend)
+        )
+        notice = enginePhase.let { (it as EnginePhase.Initializing).progressMessage }
+        armLoadWatchdog(modelId, backend)
         val system = ChatModes.resolveSystemInstruction(chatModeId, customSystemPrompt)
-        notice = "Loading $activeModelName via ${selectedEngine.label}…"
-        sendIpc(
+        val sent = sendIpc(
             IpcKeys.MSG_LOAD_MODEL,
             Bundle().apply {
                 putString(IpcKeys.KEY_MODEL_PATH, path)
-                putString(IpcKeys.KEY_BACKEND, selectedBackend.wire)
+                putString(IpcKeys.KEY_BACKEND, backend)
                 putString(IpcKeys.KEY_ENGINE, selectedEngine.wire)
                 putInt(IpcKeys.KEY_MAX_TOKENS, settingsMaxTokens)
                 putString(IpcKeys.KEY_SYSTEM_INSTRUCTION, system)
@@ -432,8 +461,47 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
                 putFloat(IpcKeys.KEY_TEMPERATURE, temperature)
                 putFloat(IpcKeys.KEY_TOP_P, topP)
                 putInt(IpcKeys.KEY_TOP_K, topK)
-                }
+            }
         )
+        if (!sent) {
+            failLoad(modelId, notice.ifBlank { "Engine process not bound" })
+        }
+    }
+
+    fun retryLoad(backend: UiBackend) {
+        selectedBackend = backend
+        settings.backendWire = backend.wire
+        val path = activeModelPath.ifBlank {
+            val id = (enginePhase as? EnginePhase.Error)?.modelId ?: return
+            absoluteModelPath(id)
+        }
+        enginePhase = EnginePhase.Unloaded
+        loadModel(path)
+    }
+
+    private fun armLoadWatchdog(modelId: String, backend: String) {
+        loadWatchdog?.cancel()
+        val wait = LoadTiming.uiWatchdogMs(backend)
+        loadWatchdog = viewModelScope.launch {
+            delay(wait)
+            if (enginePhase is EnginePhase.Initializing) {
+                failLoad(modelId, "Load timed out after ${wait / 1000}s on $backend. No ready signal from the engine.")
+            }
+        }
+    }
+
+    private fun failLoad(modelId: String, reason: String) {
+        loadWatchdog?.cancel()
+        loadWatchdog = null
+        modelLoaded = false
+        enginePhase = EnginePhase.Error(modelId, reason)
+        dismissibleError = reason
+        notice = reason
+        refreshModels()
+    }
+
+    private fun refreshDeviceProfile() {
+        deviceProfile = DeviceCapabilityChecker(getApplication()).profile()
     }
 
     fun runHwProbe() {
@@ -464,6 +532,8 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { persistChatHistory() }
         kvTokens = 0
         modelLoaded = false
+        enginePhase = EnginePhase.Unloaded
+        loadWatchdog?.cancel()
         sending = false
         stressActive = false
         notice = "Model purged from :ai. Chat history kept on device."
@@ -645,7 +715,7 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
         }.getOrNull()
     }
 
-    fun startDownload(preset: ModelPreset) {
+    fun startDownload(preset: ModelPreset, forceRam: Boolean = false) {
         if (downloadJobs[preset.fileName]?.isActive == true) {
             downloadJobs[preset.fileName]?.cancel()
             downloadJobs.remove(preset.fileName)
@@ -659,6 +729,25 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
             refreshModels()
             return
         }
+        refreshDeviceProfile()
+        when (val gate = DeviceCapability.gateDownload(deviceProfile, preset.approximateBytes, preset.recommendedMaxTokens)) {
+            is DownloadGate.BlockStorage -> {
+                ramOverrideFile = null
+                dismissibleError = gate.message
+                notice = gate.message
+                return
+            }
+            is DownloadGate.BlockRam -> {
+                if (!forceRam || !gate.overrideAllowed) {
+                    ramOverrideFile = if (gate.overrideAllowed) preset.fileName else null
+                    dismissibleError = gate.message
+                    notice = gate.message
+                    return
+                }
+            }
+            DownloadGate.Allow -> ramOverrideFile = null
+        }
+        ramOverrideFile = null
         notice = "${preset.name} download started."
         // Optimistic default until headers arrive
         resumeByFile[preset.fileName] = true
@@ -1111,15 +1200,49 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun onStatus(d: Bundle) {
-        d.getString(IpcKeys.KEY_STATUS)?.let {
-            if (it.contains("Model loaded", ignoreCase = true)) {
-                modelLoaded = true
-                refreshModels()
-            }
-            if (it.equals("Unloaded", ignoreCase = true)) modelLoaded = false
-            notice = it
+        val phase = d.getString(IpcKeys.KEY_LOAD_PHASE)
+        val statusText = d.getString(IpcKeys.KEY_STATUS)
+        d.getString(IpcKeys.KEY_BACKEND_RESOLVED)?.let { resolved ->
+            if (resolved.isNotBlank() && resolved != "none") resolvedBackend = resolved
         }
-        d.getString(IpcKeys.KEY_BACKEND_RESOLVED)?.let { resolvedBackend = it }
+        if (statusText != null) {
+            when {
+                statusText.contains("Model loaded", ignoreCase = true) || phase == "ready" -> {
+                    loadWatchdog?.cancel()
+                    modelLoaded = true
+                    val backend = resolvedBackend.ifBlank { selectedBackend.wire }
+                    val id = (enginePhase as? EnginePhase.Initializing)?.modelId
+                        ?: File(activeModelPath).name
+                    val ms = if (d.containsKey(IpcKeys.KEY_COLD_LOAD_MS)) d.getLong(IpcKeys.KEY_COLD_LOAD_MS) else coldLoadMs
+                    enginePhase = EnginePhase.Ready(id, backend, ms)
+                    d.getString(IpcKeys.KEY_FALLBACK_NOTE)?.takeIf { it.isNotBlank() }?.let {
+                        backendNote = it
+                        notice = it
+                    } ?: run { notice = statusText }
+                    refreshModels()
+                }
+                phase == "error" || statusText.startsWith("Model load failed") -> {
+                    val reason = d.getString(IpcKeys.KEY_ERROR)
+                        ?: statusText.removePrefix("Model load failed: ").ifBlank { statusText }
+                    val id = (enginePhase as? EnginePhase.Initializing)?.modelId ?: File(activeModelPath).name
+                    failLoad(id, reason)
+                }
+                phase == "initializing" || statusText.startsWith("Mapping") ||
+                    statusText.startsWith("Warming") || statusText.contains("trying") -> {
+                    val current = enginePhase as? EnginePhase.Initializing
+                    if (current != null) {
+                        enginePhase = current.copy(progressMessage = statusText)
+                    }
+                    notice = statusText
+                }
+                statusText.equals("Unloaded", ignoreCase = true) -> {
+                    modelLoaded = false
+                    enginePhase = EnginePhase.Unloaded
+                    notice = statusText
+                }
+                else -> notice = statusText
+            }
+        }
         d.getString(IpcKeys.KEY_ENGINE)?.let { resolvedEngine = it }
         if (d.containsKey(IpcKeys.KEY_KV_TOKENS)) kvTokens = d.getInt(IpcKeys.KEY_KV_TOKENS)
         if (d.containsKey(IpcKeys.KEY_MAX_TOKENS)) maxTokens = d.getInt(IpcKeys.KEY_MAX_TOKENS)
@@ -1227,12 +1350,17 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (d.containsKey(IpcKeys.KEY_THROTTLED)) throttled = d.getBoolean(IpcKeys.KEY_THROTTLED)
         // Controller reports some failures (e.g. model load) only via the telemetry callback.
-        d.getString(IpcKeys.KEY_ERROR)?.takeIf { it.isNotBlank() }?.let {
-        notice = "Error: $it"
-        sending = false
-        stressActive = false
-        streamingAssistantId = null
-        streamBuf.clear()
+        d.getString(IpcKeys.KEY_ERROR)?.takeIf { it.isNotBlank() }?.let { reason ->
+            dismissibleError = reason
+            notice = "Error: $reason"
+            if (enginePhase is EnginePhase.Initializing || d.getString(IpcKeys.KEY_LOAD_PHASE) == "error") {
+                val id = (enginePhase as? EnginePhase.Initializing)?.modelId ?: File(activeModelPath).name
+                failLoad(id, reason)
+            }
+            sending = false
+            stressActive = false
+            streamingAssistantId = null
+            streamBuf.clear()
         }
         }
 
@@ -1558,22 +1686,31 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
         if (bytes >= 1_000_000_000L) String.format(Locale.US, "%.2f GB", bytes / 1e9)
         else "${bytes / 1_000_000} MB"
 
+    fun displayBackend(): String {
+        val phase = enginePhase
+        if (phase is EnginePhase.Ready && phase.backend.isNotBlank() && phase.backend != "none") return phase.backend
+        val resolved = resolvedBackend
+        return if (resolved.isNotBlank() && resolved != "none" && resolved != "-") resolved else selectedBackend.wire
+    }
+
     fun absoluteModelPath(fileName: String): String = repo.resolveModelPath(fileName).absolutePath
 
-    private fun sendIpc(what: Int, data: Bundle) {
+    private fun sendIpc(what: Int, data: Bundle): Boolean {
         val m = outbound ?: run {
             notice = "Engine process not bound"
-            return
+            return false
         }
-        try {
+        return try {
             m.send(Message.obtain(null, what).apply {
                 this.data = data
                 replyTo = incoming
             })
+            true
         } catch (e: RemoteException) {
             notice = "IPC failed: ${e.message}"
             bound = false
             boundState = false
+            false
         }
     }
 

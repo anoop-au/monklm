@@ -14,6 +14,9 @@ import com.google.ai.edge.litertlm.ThinkingConfig
 import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.system.measureTimeMillis
 
@@ -38,6 +41,19 @@ class LiteRtEngineAdapter(
  private var temperature: Float = 1.0f
  private var topP: Float = 0.95f
  private var topK: Int = 40
+ private var progressListener: ((String) -> Unit)? = null
+ private var fallbackFrom: String? = null
+
+ override fun setLoadProgress(listener: ((String) -> Unit)?) {
+     progressListener = listener
+ }
+
+ override fun fallbackNote(): String? {
+     val failed = fallbackFrom ?: return null
+     val resolved = resolvedLabel
+     if (resolved == "none" || failed.equals(resolved, ignoreCase = true)) return null
+     return com.example.litertsm8850.LoadMessages.fallbackNote(failed, resolved)
+ }
 
     // Wider upper bound so Settings can pass 8192 / 32768 for long-context experiments.
     override fun contextTokenBounds(): IntRange = 512..32768
@@ -74,10 +90,29 @@ class LiteRtEngineAdapter(
 
         val option = BackendOrder.parse(backendLabel)
         val backends = resolveBackends(option, modelPath)
+        fallbackFrom = null
         var lastError: Throwable? = null
+        var skippedFirst = false
         measureTimeMillis {
-            for (backend in backends) {
+            for ((index, backend) in backends.withIndex()) {
+                val label = backend.name
+                if (label == "NPU") {
+                    val dir = context.applicationInfo.nativeLibraryDir
+                    if (dir.isNullOrBlank()) {
+                        lastError = IllegalStateException("NPU nativeLibraryDir is missing")
+                        Timber.w("Skipping NPU: nativeLibraryDir is empty")
+                        progressListener?.invoke("NPU nativeLibraryDir missing — trying next backend")
+                        if (index == 0) skippedFirst = true
+                        continue
+                    }
+                    Timber.i("Backend.NPU nativeLibraryDir=%s", dir)
+                }
+                var abandoned = false
+                var attempt: Engine? = null
                 try {
+                    progressListener?.invoke(
+                        com.example.litertsm8850.LoadMessages.mapping(file.length(), label)
+                    )
                     val vision = if (looksMultimodal(modelPath)) backend else null
                     val audio = if (looksAudio(modelPath)) backend else null
                     val config = EngineConfig(
@@ -88,19 +123,40 @@ class LiteRtEngineAdapter(
                         maxNumTokens = maxTokens,
                         cacheDir = context.cacheDir.absolutePath
                     )
-                    val newEngine = Engine(config).apply { initialize() }
+                    val newEngine = Engine(config)
+                    attempt = newEngine
+                    initializeBounded(newEngine, label)
+                    progressListener?.invoke(com.example.litertsm8850.LoadMessages.warming(label))
                     engine = newEngine
-                    resolvedLabel = backend.name
+                    resolvedLabel = label
                     conversation = newEngine.createConversation(buildConversationConfig())
+                    if (skippedFirst || index > 0) {
+                        val failed = fallbackFrom ?: backends.first().name
+                        fallbackFrom = failed
+                    }
                     lastError = null
                     break
                 } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
                     lastError = t
-                    Timber.e(t, "LiteRT init failed for backend %s", backend)
-                    runCatching { engine?.close() }
+                    abandoned = t.message?.contains("timed out", ignoreCase = true) == true
+                    if (index == 0 || fallbackFrom == null) fallbackFrom = label
+                    skippedFirst = true
+                    Timber.w(t, "LiteRT init failed for backend %s", label)
+                    if (!abandoned) {
+                        runCatching { (attempt ?: engine)?.close() }
+                    } else {
+                        Timber.w("Leaving timed-out %s init running; will not close it from this thread", label)
+                    }
                     engine = null
                     conversation = null
                     resolvedLabel = "none"
+                    val next = backends.getOrNull(index + 1)?.name
+                    if (next != null) {
+                        progressListener?.invoke(
+                            com.example.litertsm8850.LoadMessages.tryingNext(label, next)
+                        )
+                    }
                 }
             }
         }
@@ -217,7 +273,27 @@ class LiteRtEngineAdapter(
         return when {
             parts.isEmpty() -> Message.user(prompt.ifBlank { " " })
             parts.size == 1 && parts[0] is Content.Text -> Message.user(prompt)
-            else -> Message.of(*parts.toTypedArray())
+            else -> Message.user(Contents.of(*parts.toTypedArray()))
+        }
+    }
+
+    private fun initializeBounded(engine: Engine, backendName: String) {
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "LiteRtInit-$backendName").apply { isDaemon = true }
+        }
+        val future = executor.submit<Unit> { engine.initialize() }
+        try {
+            future.get(com.example.litertsm8850.LoadTiming.INIT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        } catch (timeout: TimeoutException) {
+            future.cancel(true)
+            throw IllegalStateException(
+                "initialize() timed out after ${com.example.litertsm8850.LoadTiming.INIT_TIMEOUT_MS / 1000}s on $backendName",
+                timeout
+            )
+        } catch (wrapped: java.util.concurrent.ExecutionException) {
+            throw wrapped.cause ?: wrapped
+        } finally {
+            executor.shutdown()
         }
     }
 

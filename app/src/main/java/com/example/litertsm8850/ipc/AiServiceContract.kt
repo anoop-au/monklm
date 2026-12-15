@@ -82,6 +82,10 @@ object AiServiceContract {
     const val KEY_KERNEL_COLS = "kernel_cols"
     const val KEY_KERNEL_REPS = "kernel_reps"
     const val KEY_KERNEL_WARMUP = "kernel_warmup"
+    /** initializing | ready | error — UI must not infer load progress from silence. */
+    const val KEY_LOAD_PHASE = "load_phase"
+    /** Set when the resolved backend is not the first one attempted. */
+    const val KEY_FALLBACK_NOTE = "fallback_note"
 }
 
 /** Convenience alias matching brief naming. */

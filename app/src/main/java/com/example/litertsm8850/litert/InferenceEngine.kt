@@ -54,6 +54,12 @@ interface InferenceEngine {
     /** Release all native/engine resources. */
     fun close()
 
+    /** Optional progress sink. Default no-op so non-LiteRT engines need no change. */
+    fun setLoadProgress(listener: ((String) -> Unit)?) {}
+
+    /** Non-null when a later backend succeeded after an earlier one failed. */
+    fun fallbackNote(): String? = null
+
     companion object {
         const val ID_LITERT = "LITERT"
         const val ID_JACKFRUIT_C = "JACKFRUIT_C"

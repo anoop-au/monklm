@@ -91,6 +91,7 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -374,9 +375,16 @@ if (vm.tab == AppTab.Chat && vm.chatOpen) {
   }
   Column(Modifier.weight(1f)) {
    Text(if (vm.modelLoaded) vm.activeModelName else "New chat", color = Lr.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-   Text(if (vm.modelLoaded) "on-device · ${vm.selectedBackend.wire}" else "on-device · local", color = Lr.Faint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+   Text(
+    when (val phase = vm.enginePhase) {
+     is EnginePhase.Initializing -> phase.progressMessage
+     is EnginePhase.Ready -> "on-device · ${phase.backend}"
+     else -> if (vm.modelLoaded) "on-device · ${vm.displayBackend()}" else "on-device · local"
+    },
+    color = Lr.Faint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+   )
   }
-  StatusPill(text = if (vm.modelLoaded) "loaded" else "idle", fg = if (vm.modelLoaded) Lr.Green else Lr.Muted, bg = if (vm.modelLoaded) Lr.GreenBg else Lr.Surface)
+  EngineStatusPill(vm)
   Spacer(Modifier.width(6.dp))
   Text(
    if (vm.readingText != null) "Reading" else "Read",
@@ -405,7 +413,7 @@ if (vm.tab == AppTab.Chat && vm.chatOpen) {
         Column(Modifier.weight(1f)) {
             Text("MonkLM", color = Lr.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, letterSpacing = 0.4.sp)
             Text(
-                when (vm.tab) {
+                vm.backendNote ?: when (vm.tab) {
                     AppTab.Chat -> if (vm.modelLoaded) vm.activeModelName else "on-device · local"
                     AppTab.Focus -> "short sessions · quiet"
                     AppTab.Note -> "plain notes · no AI"
@@ -419,13 +427,9 @@ if (vm.tab == AppTab.Chat && vm.chatOpen) {
             )
         }
         if (vm.tab != AppTab.Focus && vm.tab != AppTab.Note) {
-            StatusPill(
-                text = if (vm.modelLoaded) "loaded" else "idle",
-                fg = if (vm.modelLoaded) Lr.Green else Lr.Muted,
-                bg = if (vm.modelLoaded) Lr.GreenBg else Lr.Surface
-            )
+            EngineStatusPill(vm)
             Spacer(Modifier.width(6.dp))
-            StatusPill(text = vm.selectedBackend.wire, fg = Lr.Muted, bg = Lr.Surface)
+            StatusPill(text = vm.displayBackend(), fg = Lr.Muted, bg = Lr.Surface)
         }
         if (vm.tab == AppTab.Chat || vm.tab == AppTab.Bench || vm.tab == AppTab.Models) {
             IconButton(onClick = { vm.showSettings = true }) {
@@ -473,6 +477,27 @@ private fun ErrorBanner(vm: LiteRtViewModel) {
                 .clickable { vm.dismissibleError = null }
                 .padding(horizontal = 8.dp)
         )
+    }
+    if (vm.enginePhase is EnginePhase.Error) {
+        Row(
+            Modifier.padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                "Retry on GPU",
+                color = Lr.Accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { vm.retryLoad(UiBackend.GPU) }.padding(vertical = 4.dp)
+            )
+            Text(
+                "Retry on CPU",
+                color = Lr.Accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { vm.retryLoad(UiBackend.CPU) }.padding(vertical = 4.dp)
+            )
+        }
     }
 }
 
@@ -753,14 +778,18 @@ private fun ActiveModelCard(vm: LiteRtViewModel) {
                     )
                     Spacer(Modifier.width(8.dp))
                     StatusPill(
-                        if (vm.modelLoaded) vm.resolvedBackend.ifBlank { "Ready" } else "Off",
+                        if (vm.modelLoaded) vm.displayBackend() else "Off",
                         if (vm.modelLoaded) Lr.Green else Lr.Amber,
                         if (vm.modelLoaded) Lr.GreenBg else Lr.AmberBg
                     )
                 }
                 Text(
-                    if (vm.modelLoaded) "KV $kv/$max · ${vm.selectedBackend.wire}"
-                    else "Tap Load · ${vm.selectedBackend.wire}",
+                    when (val phase = vm.enginePhase) {
+                        is EnginePhase.Initializing -> phase.progressMessage
+                        is EnginePhase.Ready -> "KV $kv/$max · ${phase.backend}"
+                        else -> if (vm.modelLoaded) "KV $kv/$max · ${vm.displayBackend()}"
+                        else "Tap Load · ${vm.selectedBackend.wire}"
+                    },
                     color = Lr.Muted,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(top = 3.dp),
@@ -769,8 +798,12 @@ private fun ActiveModelCard(vm: LiteRtViewModel) {
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Pill(if (vm.modelLoaded) "Change" else "Load", outlined = true) {
-                if (vm.modelLoaded) vm.goToModels() else vm.loadModel()
+            if (vm.enginePhase is EnginePhase.Initializing) {
+                LoadingChip()
+            } else {
+                Pill(if (vm.modelLoaded) "Change" else "Load", outlined = true) {
+                    if (vm.modelLoaded) vm.goToModels() else vm.loadModel()
+                }
             }
         }
         Box(
@@ -1914,7 +1947,15 @@ private fun ModelsPane(vm: LiteRtViewModel) {
     val filtered = vm.modelCards.filter { c ->
         val catOk = vm.modelCategoryFilter == null || c.category == vm.modelCategoryFilter ||
             (c.custom && vm.modelCategoryFilter == ModelCategory.Fast)
-        catOk && ModelQuery.matches(q, displayModelName(c), c.fileName, c.detail, c.category.label)
+        val qOk = ModelQuery.matches(q, displayModelName(c), c.fileName, c.detail, c.category.label)
+        val tokens = c.preset?.recommendedMaxTokens ?: vm.settingsMaxTokens
+        val fitOk = !vm.compatibleOnly ||
+            DeviceCapability.fit(vm.deviceProfile, c.approximateBytes, tokens) != ModelFit.ExceedsRam
+        catOk && qOk && fitOk
+    }
+    val hidden = vm.modelCards.count { c ->
+        val tokens = c.preset?.recommendedMaxTokens ?: vm.settingsMaxTokens
+        DeviceCapability.fit(vm.deviceProfile, c.approximateBytes, tokens) == ModelFit.ExceedsRam
     }
     Column(
         Modifier
@@ -1946,6 +1987,31 @@ private fun ModelsPane(vm: LiteRtViewModel) {
                 unfocusedTextColor = Lr.Text
             )
         )
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Compatible with this device", color = Lr.Text, fontSize = 13.sp)
+            Text(
+                if (vm.compatibleOnly) "On" else "Off",
+                color = if (vm.compatibleOnly) Lr.AccentOn else Lr.Muted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (vm.compatibleOnly) Lr.Accent else Lr.Surface)
+                    .clickable { vm.compatibleOnly = !vm.compatibleOnly }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            )
+        }
+        if (vm.compatibleOnly && hidden > 0) {
+            Text(
+                "Hiding $hidden model${if (hidden == 1) "" else "s"} that exceed this device's RAM",
+                color = Lr.Faint,
+                fontSize = 11.sp
+            )
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("On-device models", color = Lr.Muted, fontSize = 13.sp)
             Text(
@@ -2112,7 +2178,7 @@ private fun ModelCard(vm: LiteRtViewModel, m: ModelCardState) {
                     StatusPill(m.status, statusColor, statusBg)
                 }
                 Text(
-                    "${modelSizeLabel(m)} · ${m.detail}",
+                    loadingSubtitle(vm, m) ?: "${modelSizeLabel(m)} · ${m.detail}",
                     color = Lr.Muted,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 4.dp),
@@ -2120,6 +2186,7 @@ private fun ModelCard(vm: LiteRtViewModel, m: ModelCardState) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FitBadge(vm, m)
                     if (m.gated) Badge("Gated")
                     if (m.moe) Badge("MoE ⚠")
                     if (m.singleTurnWarning) Badge("Single-turn")
@@ -2128,10 +2195,17 @@ private fun ModelCard(vm: LiteRtViewModel, m: ModelCardState) {
                 }
             }
             when (m.mode) {
-                ModelMode.Loaded -> Pill(action, outlined = true) { vm.stopAndPurge() }
+                ModelMode.Loaded -> {
+                    if (vm.enginePhase is EnginePhase.Initializing) LoadingChip()
+                    else Pill(action, outlined = true) { vm.stopAndPurge() }
+                }
                 ModelMode.Needs, ModelMode.Downloading -> {
-                    if (m.preset != null) Pill(action, filled = true) { vm.startDownload(m.preset) }
-                    else if (m.custom) {
+                    if (m.preset != null) {
+                        val override = vm.ramOverrideFile == m.fileName
+                        Pill(if (override) "Download anyway" else action, filled = true) {
+                            vm.startDownload(m.preset, forceRam = override)
+                        }
+                    } else if (m.custom) {
                         Text(
                             "Delete",
                             color = Lr.Danger,
@@ -2144,16 +2218,19 @@ private fun ModelCard(vm: LiteRtViewModel, m: ModelCardState) {
                         )
                     }
                 }
-                ModelMode.Ready -> Pill(action) {
-                    if (m.preset != null) {
-                        if (m.preset.recommendedMaxTokens > vm.settingsMaxTokens) {
-                            vm.settingsMaxTokens = m.preset.recommendedMaxTokens
+                ModelMode.Ready -> {
+                    if (vm.enginePhase is EnginePhase.Initializing) LoadingChip()
+                    else Pill(action) {
+                        if (m.preset != null) {
+                            if (m.preset.recommendedMaxTokens > vm.settingsMaxTokens) {
+                                vm.settingsMaxTokens = m.preset.recommendedMaxTokens
+                            }
+                            vm.loadPreset(m.preset)
+                        } else {
+                            vm.activeModelPath = vm.absoluteModelPath(m.fileName)
+                            vm.activeModelName = m.name
+                            vm.loadModel(vm.activeModelPath)
                         }
-                        vm.loadPreset(m.preset)
-                    } else {
-                        vm.activeModelPath = vm.absoluteModelPath(m.fileName)
-                        vm.activeModelName = m.name
-                        vm.loadModel(vm.activeModelPath)
                     }
                 }
             }
@@ -2783,7 +2860,68 @@ private fun Sparkline(samples: List<Float>, modifier: Modifier) {
 }
 
 @Composable
-private fun StatusPill(text: String, fg: Color, bg: Color) {
+private fun EngineStatusPill(vm: LiteRtViewModel) {
+    val (text, fg, bg, pulse) = when (val phase = vm.enginePhase) {
+        is EnginePhase.Initializing -> Quad("loading", Lr.Amber, Lr.AmberBg, true)
+        is EnginePhase.Ready -> Quad("loaded", Lr.Green, Lr.GreenBg, false)
+        is EnginePhase.Error -> Quad("error", Lr.Danger, Lr.Danger.copy(alpha = 0.16f), false)
+        EnginePhase.Unloaded -> if (vm.modelLoaded) {
+            Quad("loaded", Lr.Green, Lr.GreenBg, false)
+        } else {
+            Quad("idle", Lr.Muted, Lr.Surface, false)
+        }
+    }
+    StatusPill(text, fg, bg, pulse)
+}
+
+private data class Quad(val text: String, val fg: Color, val bg: Color, val pulse: Boolean)
+
+@Composable
+private fun LoadingChip() {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .border(1.dp, Lr.Line, RoundedCornerShape(999.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(14.dp),
+            strokeWidth = 2.dp,
+            color = Lr.Accent
+        )
+        Spacer(Modifier.width(6.dp))
+        Text("Loading...", color = Lr.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun FitBadge(vm: LiteRtViewModel, m: ModelCardState) {
+    val tokens = m.preset?.recommendedMaxTokens ?: vm.settingsMaxTokens
+    val fit = DeviceCapability.fit(vm.deviceProfile, m.approximateBytes, tokens)
+    val (fg, bg) = when (fit) {
+        ModelFit.Optimal -> Lr.Green to Lr.GreenBg
+        ModelFit.Tight -> Lr.Amber to Lr.AmberBg
+        ModelFit.ExceedsRam -> Lr.Danger to Lr.Danger.copy(alpha = 0.16f)
+    }
+    StatusPill(fit.label, fg, bg)
+}
+
+private fun loadingSubtitle(vm: LiteRtViewModel, m: ModelCardState): String? {
+    val phase = vm.enginePhase as? EnginePhase.Initializing ?: return null
+    val matches = phase.modelId == m.fileName || vm.activeModelPath.endsWith(m.fileName)
+    return if (matches) phase.progressMessage else null
+}
+
+@Composable
+private fun StatusPill(text: String, fg: Color, bg: Color, pulse: Boolean = false) {
+    val transition = rememberInfiniteTransition(label = "status-pill")
+    val alpha by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "status-pulse"
+    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -2791,7 +2929,12 @@ private fun StatusPill(text: String, fg: Color, bg: Color) {
             .background(bg)
             .padding(horizontal = 8.dp, vertical = 2.dp)
     ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(fg))
+        Box(
+            Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(fg.copy(alpha = if (pulse) alpha else 1f))
+        )
         Spacer(Modifier.width(4.dp))
         Text(text, color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }

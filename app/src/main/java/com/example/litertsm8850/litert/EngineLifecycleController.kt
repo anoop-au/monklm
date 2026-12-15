@@ -85,6 +85,9 @@ class EngineLifecycleController(
                 EngineKind.JACKFRUIT_C -> JackfruitNativeEngine()
                 else -> LiteRtEngineAdapter(context)
             }
+            candidate.setLoadProgress { msg ->
+                statusCallback(loadStatus(msg, "initializing"))
+            }
             val bounds = candidate.contextTokenBounds()
             configuredMaxTokens = maxNumTokens.coerceIn(bounds.first, bounds.last)
             kv = KvCacheSessionManager(configuredMaxTokens, 0.75f)
@@ -114,11 +117,13 @@ class EngineLifecycleController(
                 peakNativeHeapMb = 0L
                 statusCallback(Bundle().apply {
                     putString(AiServiceContract.KEY_STATUS, "Model loaded")
+                    putString(AiServiceContract.KEY_LOAD_PHASE, "ready")
                     putString(AiServiceContract.KEY_BACKEND_RESOLVED, resolvedBackendLabel)
                     putString(AiServiceContract.KEY_ENGINE, engineKind)
                     putLong(AiServiceContract.KEY_COLD_LOAD_MS, coldLoadMs)
                     putInt(AiServiceContract.KEY_KV_TOKENS, kv.snapshot())
                     putInt(AiServiceContract.KEY_MAX_TOKENS, configuredMaxTokens)
+                    candidate.fallbackNote()?.let { putString(AiServiceContract.KEY_FALLBACK_NOTE, it) }
                 })
                 reportTelemetry()
             } catch (t: Throwable) {
@@ -127,7 +132,7 @@ class EngineLifecycleController(
                 engine = null
                 resolvedBackendLabel = "none"
                 val msg = t.message ?: "unknown error"
-                statusCallback(status("Model load failed: $msg"))
+                statusCallback(loadStatus("Model load failed: $msg", "error"))
                 broadcastError(msg)
             }
         }
@@ -598,10 +603,15 @@ class EngineLifecycleController(
         putInt(AiServiceContract.KEY_MAX_TOKENS, configuredMaxTokens)
     }
 
+    private fun loadStatus(text: String, phase: String) = status(text).apply {
+        putString(AiServiceContract.KEY_LOAD_PHASE, phase)
+    }
+
     private fun broadcastError(message: String) {
         val cb = telemetryCallback ?: return
         cb(Bundle().apply {
             putString(AiServiceContract.KEY_STATUS, "Error")
+            putString(AiServiceContract.KEY_LOAD_PHASE, "error")
             putString(AiServiceContract.KEY_ERROR, message)
             putString(AiServiceContract.KEY_BACKEND_RESOLVED, resolvedBackendLabel)
             putString(AiServiceContract.KEY_ENGINE, engineKind)
