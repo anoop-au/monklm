@@ -1,6 +1,7 @@
 package com.example.litertsm8850
 
 import android.Manifest
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -82,6 +83,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,8 +107,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.example.litertsm8850.data.ChatModes
 import com.example.litertsm8850.data.ModelCategory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1149,8 +1156,9 @@ private fun formatNoteTime(ms: Long): String {
 private fun BenchPane(vm: LiteRtViewModel) {
     val scroll = rememberScrollState()
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val compact = maxWidth < 520.dp
+    val compact = maxWidth < 520.dp
         Column(
             Modifier
                 .fillMaxSize()
@@ -1162,13 +1170,25 @@ private fun BenchPane(vm: LiteRtViewModel) {
                 Pill("Backend matrix", filled = true) { vm.runBackendMatrix() }
                 Pill("Purge loop ×3", outlined = true) { vm.runPurgeLoop(3) }
                 Pill("Export", outlined = true) {
-                    val csv = vm.exportBenchCsv()
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/csv"
-                        putExtra(Intent.EXTRA_SUBJECT, "MonkLM bench export")
-                        putExtra(Intent.EXTRA_TEXT, csv)
-                    }
-                    ctx.startActivity(Intent.createChooser(send, "Export bench CSV"))
+                scope.launch {
+                val csv = vm.exportBenchCsv()
+                val uri = withContext(Dispatchers.IO) {
+                val dir = File(ctx.cacheDir, "exports").apply { mkdirs() }
+                // Keep only the newest export so cacheDir never accumulates CSVs.
+                dir.listFiles()?.forEach { it.delete() }
+                val out = File(dir, "monklm-bench-${System.currentTimeMillis()}.csv")
+                out.writeText(csv)
+                FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", out)
+                }
+                val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/csv"
+                putExtra(Intent.EXTRA_SUBJECT, "MonkLM bench export")
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(ctx.contentResolver, "MonkLM bench export", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                ctx.startActivity(Intent.createChooser(send, "Export bench CSV"))
+                }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1671,7 +1691,15 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
                 }
             }
 
-            SectionLabel("Backend preference")
+            if (vm.settings.usingPlainFallback) {
+ Text(
+ "Encrypted settings unavailable (Keystore error). The Hugging Face token is being stored in plain app-private storage.",
+ color = Color(0xFFFFB74D), fontSize = 12.sp, lineHeight = 16.sp,
+ modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+ )
+ }
+
+ SectionLabel("Backend preference")
             ChipRow(
                 UiBackend.entries.map { it.wire to it },
                 selected = vm.selectedBackend.wire

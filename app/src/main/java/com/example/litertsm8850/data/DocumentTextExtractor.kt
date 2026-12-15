@@ -85,29 +85,41 @@ object DocumentTextExtractor {
         }
     }
 
-    /** Pull long printable runs from PDF bytes (simple text-layer PDFs). */
+    /**
+    * Pull long printable runs from PDF bytes (simple text-layer PDFs).
+    * Streams in 8 KB chunks and stops as soon as [maxChars] is reached, so a large PDF never
+    * gets read into heap in one go (the old readBytes() could OOM on a 100 MB scan).
+    */
     private fun scanPdfBytes(cr: ContentResolver, uri: Uri, maxChars: Int): String {
-        val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: return ""
-        val sb = StringBuilder()
-        val run = StringBuilder()
-        fun flush() {
-            if (run.length >= 4) {
-                if (sb.isNotEmpty()) sb.append(' ')
-                sb.append(run)
-            }
-            run.clear()
-        }
-        for (b in bytes) {
-            if (sb.length >= maxChars) break
-            val c = b.toInt() and 0xFF
-            if (c in 0x20..0x7E || c == 0x0A || c == 0x0D || c == 0x09) {
-                run.append(c.toChar())
-            } else {
-                flush()
-            }
-        }
-        flush()
-        return sb.toString().replace(Regex("\\s+"), " ").trim()
+    val sb = StringBuilder()
+    val run = StringBuilder()
+    fun flush() {
+    if (run.length >= 4) {
+    if (sb.isNotEmpty()) sb.append(' ')
+    sb.append(run)
+    }
+    run.clear()
+    }
+    val buf = ByteArray(8192)
+    cr.openInputStream(uri)?.use { input ->
+    while (sb.length < maxChars) {
+    val n = input.read(buf)
+    if (n <= 0) break
+    var i = 0
+    while (i < n) {
+    val c = buf[i].toInt() and 0xFF
+    if (c in 0x20..0x7E || c == 0x0A || c == 0x0D || c == 0x09) {
+    if (run.length < 4096) run.append(c.toChar())
+    } else {
+    flush()
+    }
+    i++
+    if (sb.length >= maxChars) break
+    }
+    }
+    }
+    flush()
+    return sb.toString().replace(Regex("\\s+"), " ").trim()
     }
 
     private fun queryName(cr: ContentResolver, uri: Uri): String? {

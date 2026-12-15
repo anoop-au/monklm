@@ -2,6 +2,8 @@ package com.example.litertsm8850.data
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,21 +32,39 @@ data class StoredConversation(
 class ChatHistoryStore(context: Context) {
     private val root = File(context.filesDir, "chats").apply { mkdirs() }
     private val activeFile = File(root, "active.json")
+    /** Serialises saveActive/clearActive so concurrent writers cannot truncate JSON. */
+    private val writeMutex = Mutex()
 
     suspend fun loadActive(): StoredConversation? = withContext(Dispatchers.IO) {
-        if (!activeFile.isFile) return@withContext null
-        runCatching { parse(activeFile.readText()) }.getOrNull()
+    writeMutex.withLock {
+    if (!activeFile.isFile) return@withLock null
+    runCatching { parse(activeFile.readText()) }.getOrNull()
+    }
     }
 
     suspend fun saveActive(conv: StoredConversation) = withContext(Dispatchers.IO) {
-        activeFile.writeText(toJson(conv).toString())
-        // Also mirror into history list keyed by id
-        File(root, "${conv.id}.json").writeText(toJson(conv).toString())
-        pruneOld(keep = 30)
+    writeMutex.withLock {
+    val json = toJson(conv).toString()
+    writeAtomic(activeFile, json)
+    // Also mirror into history list keyed by id
+    writeAtomic(File(root, "${conv.id}.json"), json)
+    pruneOld(keep = 30)
+    }
     }
 
     suspend fun clearActive() = withContext(Dispatchers.IO) {
-        activeFile.delete()
+    writeMutex.withLock { activeFile.delete() }
+    }
+
+    /** Write to a sibling temp file then rename, so a kill mid-write never leaves a truncated file. */
+    private fun writeAtomic(target: File, text: String) {
+    val tmp = File(target.parentFile, "${target.name}.tmp")
+    tmp.writeText(text)
+    if (!tmp.renameTo(target)) {
+    // Rename can fail if target exists on some filesystems; fall back to direct write.
+    tmp.copyTo(target, overwrite = true)
+    tmp.delete()
+    }
     }
 
     suspend fun listConversations(): List<StoredConversation> = withContext(Dispatchers.IO) {

@@ -11,7 +11,17 @@ import androidx.security.crypto.MasterKey
  * MasterKey); other prefs fall back to the same store so one file backs Settings.
  */
 class AppSettings(context: Context) {
-    private val prefs: SharedPreferences = createPrefs(context.applicationContext)
+    private val prefsResult: Pair<SharedPreferences, Boolean> =
+ createPrefs(context.applicationContext)
+ private val prefs: SharedPreferences get() = prefsResult.first
+
+ /**
+ * True when the Android Keystore-backed EncryptedSharedPreferences could not be opened and
+ * the app fell back to plain (app-sandboxed, unencrypted) SharedPreferences. The UI must
+ * surface this rather than silently storing the HF token unencrypted.
+ */
+ val usingPlainFallback: Boolean
+ get() = prefsResult.second
 
     var hfToken: String
         get() = prefs.getString(KEY_HF_TOKEN, "") ?: ""
@@ -61,22 +71,23 @@ class AppSettings(context: Context) {
         private const val KEY_CUSTOM_SYSTEM = "custom_system"
         private const val KEY_STRESS_KEEP_KV = "stress_keep_kv"
 
-        private fun createPrefs(context: Context): SharedPreferences {
-            return try {
-                val masterKey = MasterKey.Builder(context)
-                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                    .build()
-                EncryptedSharedPreferences.create(
-                    context,
-                    PREFS_NAME,
-                    masterKey,
-                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-                )
-            } catch (_: Throwable) {
-                // Emulator / missing Keystore → plain private prefs (still app-sandboxed).
-                context.getSharedPreferences(PREFS_NAME + "_fallback", Context.MODE_PRIVATE)
-            }
+        private fun createPrefs(context: Context): Pair<SharedPreferences, Boolean> {
+        return try {
+        val masterKey = MasterKey.Builder(context)
+        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+        .build()
+        EncryptedSharedPreferences.create(
+        context,
+        PREFS_NAME,
+        masterKey,
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        ) to false
+        } catch (_: Throwable) {
+        // Emulator / missing Keystore → plain private prefs (still app-sandboxed).
+        // Second = true so the UI can warn the user that the token is stored in plain.
+        context.getSharedPreferences(PREFS_NAME + "_fallback", Context.MODE_PRIVATE) to true
         }
-    }
+        }
+        }
 }

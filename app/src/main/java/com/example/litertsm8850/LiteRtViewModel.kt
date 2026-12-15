@@ -55,7 +55,7 @@ import java.util.concurrent.atomic.AtomicLong
 class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     private val appCtx = LiteRtApp.from(app)
     private val repo: ModelRepository = appCtx.modelRepository
-    private val settings: AppSettings = appCtx.appSettings
+    val settings: AppSettings = appCtx.appSettings
     private val chatStore: ChatHistoryStore = appCtx.chatHistoryStore
     private val idGen = AtomicLong(1)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -287,57 +287,66 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // —— Notes ——
+    // All NotesStore I/O is suspend (Dispatchers.IO); these launch and publish state on Main.
     fun refreshNotes() {
-        notes = notesStore.list()
-        val id = activeNoteId
-        if (id != null) {
-            val n = notesStore.get(id)
-            if (n != null) {
-                noteTitleDraft = n.title
-                noteBodyDraft = n.body
-            }
-        }
+    viewModelScope.launch {
+    val list = notesStore.list()
+    notes = list
+    val id = activeNoteId ?: return@launch
+    val n = notesStore.get(id) ?: return@launch
+    noteTitleDraft = n.title
+    noteBodyDraft = n.body
+    }
     }
 
     fun newNote() {
-        val n = notesStore.create(title = "Untitled", body = "")
-        activeNoteId = n.id
-        noteTitleDraft = n.title
-        noteBodyDraft = n.body
-        notes = notesStore.list()
+    viewModelScope.launch {
+    val n = notesStore.create(title = "Untitled", body = "")
+    activeNoteId = n.id
+    noteTitleDraft = n.title
+    noteBodyDraft = n.body
+    notes = notesStore.list()
+    }
     }
 
     fun openNote(id: String) {
-        val n = notesStore.get(id) ?: return
-        activeNoteId = n.id
-        noteTitleDraft = n.title
-        noteBodyDraft = n.body
+    viewModelScope.launch {
+    val n = notesStore.get(id) ?: return@launch
+    activeNoteId = n.id
+    noteTitleDraft = n.title
+    noteBodyDraft = n.body
+    }
     }
 
     fun saveActiveNote() {
-        val id = activeNoteId ?: return
-        val title = noteTitleDraft.ifBlank {
-            noteBodyDraft.lineSequence().firstOrNull()?.take(48)?.ifBlank { null } ?: "Untitled"
-        }
-        notesStore.save(NoteItem(id, title, noteBodyDraft, System.currentTimeMillis()))
-        noteTitleDraft = title
-        notes = notesStore.list()
+    val id = activeNoteId ?: return
+    val body = noteBodyDraft
+    val title = noteTitleDraft.ifBlank {
+    body.lineSequence().firstOrNull()?.take(48)?.ifBlank { null } ?: "Untitled"
+    }
+    noteTitleDraft = title
+    viewModelScope.launch {
+    notesStore.save(NoteItem(id, title, body, System.currentTimeMillis()))
+    notes = notesStore.list()
+    }
     }
 
     fun deleteActiveNote() {
-        val id = activeNoteId ?: return
-        notesStore.delete(id)
-        activeNoteId = null
-        noteTitleDraft = ""
-        noteBodyDraft = ""
-        notes = notesStore.list()
+    val id = activeNoteId ?: return
+    activeNoteId = null
+    noteTitleDraft = ""
+    noteBodyDraft = ""
+    viewModelScope.launch {
+    notesStore.delete(id)
+    notes = notesStore.list()
+    }
     }
 
     fun closeNote() {
-        if (activeNoteId != null) saveActiveNote()
-        activeNoteId = null
-        noteTitleDraft = ""
-        noteBodyDraft = ""
+    if (activeNoteId != null) saveActiveNote()
+    activeNoteId = null
+    noteTitleDraft = ""
+    noteBodyDraft = ""
     }
 
     fun loadModel(path: String = activeModelPath) {
@@ -1161,7 +1170,15 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
             batteryTempAfterC = d.getFloat(IpcKeys.KEY_BATTERY_TEMP_C_AFTER)
         }
         if (d.containsKey(IpcKeys.KEY_THROTTLED)) throttled = d.getBoolean(IpcKeys.KEY_THROTTLED)
-    }
+        // Controller reports some failures (e.g. model load) only via the telemetry callback.
+        d.getString(IpcKeys.KEY_ERROR)?.takeIf { it.isNotBlank() }?.let {
+        notice = "Error: $it"
+        sending = false
+        stressActive = false
+        streamingAssistantId = null
+        streamBuf.clear()
+        }
+        }
 
     private fun enqueueStreamChunk(chunk: String) {
         if (streamingAssistantId == null) {
@@ -1374,8 +1391,17 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshModels() {
-        val installed = repo.installedModels().associateBy { it.name }
-        if (activeModelPath.isBlank()) {
+    // Directory scan + File.length()/lastModified() are disk I/O: do them on IO, publish on Main.
+    viewModelScope.launch {
+    val installed = withContext(Dispatchers.IO) {
+    repo.installedModels().associateBy { it.name }
+    }
+    applyInstalledModels(installed)
+    }
+    }
+
+    private fun applyInstalledModels(installed: Map<String, File>) {
+    if (activeModelPath.isBlank()) {
             installed.values.firstOrNull()?.let {
                 activeModelPath = it.absolutePath
                 activeModelName = it.nameWithoutExtension

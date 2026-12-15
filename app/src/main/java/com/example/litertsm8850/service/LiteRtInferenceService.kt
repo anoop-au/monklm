@@ -34,8 +34,10 @@ class LiteRtInferenceService : Service() {
     private val serviceJob = SupervisorJob()
     /** UI-facing work (deliveries); engine work goes through controller.dispatcher. */
     private val serviceScope = CoroutineScope(serviceJob + Dispatchers.Main.immediate)
+    /** Guarded by [clientsLock]: handler runs on Main, deliver()/telemetry run on engine threads. */
+    private val clientsLock = Any()
     private val clients = mutableSetOf<Messenger>()
-    @Volatile private var lastClient: Messenger? = null
+    private var lastClient: Messenger? = null
     private var telemetryJob: Job? = null
 
     private val engineController by lazy {
@@ -45,25 +47,30 @@ class LiteRtInferenceService : Service() {
     private val handler = object : Handler(Looper.getMainLooper()) {
         override fun handleMessage(msg: Message) {
             msg.replyTo?.let { reply ->
-                lastClient = reply
-                clients += reply
-                ensureTelemetryLoop()
+            synchronized(clientsLock) {
+            lastClient = reply
+            clients += reply
+            }
+            ensureTelemetryLoop()
             }
             when (msg.what) {
-                IpcKeys.MSG_REGISTER_CLIENT -> {
-                    msg.replyTo?.let { clients += it }
+            IpcKeys.MSG_REGISTER_CLIENT -> {
+            msg.replyTo?.let { reply -> synchronized(clientsLock) { clients += reply } }
                     serviceScope.launch(Dispatchers.IO) {
                         val snap = engineController.snapshotTelemetry()
                         withContext(Dispatchers.Main) { broadcastTelemetry(snap) }
                     }
                 }
                 IpcKeys.MSG_UNREGISTER_CLIENT -> {
-                    msg.replyTo?.let { clients -= it }
-                    if (lastClient == msg.replyTo) lastClient = clients.firstOrNull()
-                    if (clients.isEmpty() && lastClient == null) {
-                        telemetryJob?.cancel()
-                        telemetryJob = null
-                    }
+                val empty = synchronized(clientsLock) {
+                msg.replyTo?.let { clients -= it }
+                if (lastClient == msg.replyTo) lastClient = clients.firstOrNull()
+                clients.isEmpty() && lastClient == null
+                }
+                if (empty) {
+                telemetryJob?.cancel()
+                telemetryJob = null
+                }
                 }
                 IpcKeys.MSG_MODEL_STATE, IpcKeys.MSG_REQUEST_TELEMETRY -> {
                     serviceScope.launch(Dispatchers.IO) {
@@ -162,7 +169,7 @@ class LiteRtInferenceService : Service() {
         if (telemetryJob?.isActive == true) return
         telemetryJob = serviceScope.launch {
             while (isActive) {
-                if (clients.isEmpty() && lastClient == null) {
+                if (synchronized(clientsLock) { clients.isEmpty() && lastClient == null }) {
                     delay(1_000L)
                     continue
                 }
@@ -205,10 +212,12 @@ class LiteRtInferenceService : Service() {
     }
 
     private fun deliver(what: Int, bundle: Bundle) {
-        val targets = if (clients.isNotEmpty()) clients.toList() else listOfNotNull(lastClient)
+        val targets = synchronized(clientsLock) {
+        if (clients.isNotEmpty()) clients.toList() else listOfNotNull(lastClient)
+        }
         if (targets.isEmpty()) {
-            Timber.w("No IPC clients for msg %d", what)
-            return
+        Timber.w("No IPC clients for msg %d", what)
+        return
         }
         val dead = mutableListOf<Messenger>()
         targets.forEach { client ->
@@ -219,9 +228,11 @@ class LiteRtInferenceService : Service() {
                 dead += client
             }
         }
+        synchronized(clientsLock) {
         clients.removeAll(dead.toSet())
         if (lastClient in dead) lastClient = clients.firstOrNull()
-    }
+        }
+        }
 
     private fun stopAndPurge() {
         serviceScope.launch {
