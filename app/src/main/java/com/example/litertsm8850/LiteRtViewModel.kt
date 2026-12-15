@@ -147,10 +147,12 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     var pendingAttachments by mutableStateOf<List<PendingAttachment>>(emptyList())
 
     // Focus session
-    var focusDurationSec by mutableIntStateOf(60)
-    var focusRemainingSec by mutableIntStateOf(60)
+    var focusDurationSec by mutableIntStateOf(25 * 60)
+    var focusRemainingSec by mutableIntStateOf(25 * 60)
     var focusRunning by mutableStateOf(false)
     var focusWaterSounds by mutableStateOf(settings.focusWaterSounds)
+    var focusSoundscape by mutableStateOf(FocusSoundscape.fromId(settings.focusSoundscape))
+    var auraTheme by mutableStateOf(AuraTheme.fromId(settings.auraTheme))
     var focusMotion by mutableStateOf(true)
  /** Fraction of the Focus screen covered by chat content when the conversation is open in the Chat tab. */
  var chatCoverFraction by mutableFloatStateOf(0f)
@@ -178,6 +180,8 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     var noteBodyDraft by mutableStateOf("")
     /** Wall-clock of the last explicit Save tap. 0 hides the editor confirmation. */
     var noteSavedAtMs by mutableLongStateOf(0L)
+    var captureDraft by mutableStateOf("")
+    var noteShelf by mutableStateOf("Today")
     private val notesStore: NotesStore = appCtx.notesStore
 
     val messages = mutableStateListOf<ChatMsg>()
@@ -255,6 +259,8 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         repo.setHfToken(settings.hfToken)
+        Lr.theme = auraTheme
+        FocusSoundEngine.theme = focusSoundscape
         refreshDeviceProfile()
         refreshModels()
         bindEngine()
@@ -304,7 +310,7 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
 
     // —— Focus ——
     fun setFocusDuration(minutes: Int) {
-        val sec = (minutes * 60).coerceIn(60, 600)
+        val sec = (minutes * 60).coerceIn(60, 45 * 60)
         focusDurationSec = sec
         if (!focusRunning) focusRemainingSec = sec
     }
@@ -363,9 +369,58 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     }
     }
 
+    fun selectAura(theme: AuraTheme) {
+        auraTheme = theme
+        Lr.theme = theme
+        settings.auraTheme = theme.id
+    }
+
+    fun selectSoundscape(scape: FocusSoundscape) {
+        focusSoundscape = scape
+        settings.focusSoundscape = scape.id
+        FocusSoundEngine.theme = scape
+    }
+
+    fun captureThought() {
+        val text = captureDraft.trim()
+        if (text.isEmpty()) return
+        val shelf = noteShelf
+        captureDraft = ""
+        viewModelScope.launch {
+            val title = text.lineSequence().firstOrNull()?.take(48)?.ifBlank { null } ?: "Untitled"
+            val n = notesStore.create(title, text, shelf)
+            noteSavedAtMs = n.updatedAtMs
+            notes = notesStore.list()
+        }
+    }
+
+    fun askNote(action: String) {
+        val source = noteBodyDraft.ifBlank {
+            notes.firstOrNull { it.category == noteShelf }?.body ?: notes.firstOrNull()?.body
+        }.orEmpty()
+        if (source.isBlank()) {
+            dismissibleError = "Write a note first."
+            return
+        }
+        if (!modelLoaded) {
+            dismissibleError = "Load a model on this device first."
+            tab = AppTab.Models
+            return
+        }
+        val prompt = when (action) {
+            "Clarify" -> "Clarify this note. Keep my meaning. Stay concise:\n\n$source"
+            "Steps" -> "Turn this note into a short ordered list of steps:\n\n$source"
+            else -> "Summarise this note in a few calm sentences:\n\n$source"
+        }
+        draft = prompt
+        tab = AppTab.Chat
+        chatOpen = true
+        sendPrompt()
+    }
+
     fun newNote() {
     viewModelScope.launch {
-    val n = notesStore.create(title = "Untitled", body = "")
+    val n = notesStore.create(title = "Untitled", body = "", category = noteShelf)
     activeNoteId = n.id
     noteTitleDraft = n.title
     noteBodyDraft = n.body
@@ -877,6 +932,8 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
         settings.topK = topK
         settings.readingMode = readingMode
         settings.focusWaterSounds = focusWaterSounds
+        settings.auraTheme = auraTheme.id
+        settings.focusSoundscape = focusSoundscape.id
         settings.hfToken = hfTokenDraft
         repo.setHfToken(hfTokenDraft)
     }

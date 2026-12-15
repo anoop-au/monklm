@@ -7,7 +7,7 @@ class DeviceCapabilityTest {
     private val phone12 = DeviceProfile(
         totalRamBytes = 12_000_000_000L,
         availRamBytes = 6_000_000_000L,
-        availStorageBytes = 20_000_000_000L
+        availStorageBytes = 40_000_000_000L
     )
 
     @Test

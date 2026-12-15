@@ -47,6 +47,8 @@ Cover (21:9) shows Focus Glance only — no chat, no bottom nav. Timer, water au
 
 Load is a sealed phase (`Unloaded` / `Initializing` / `Ready` / `Error`). The pill switches to `loading` before IPC returns. NPU init is bounded at 20s and falls back to GPU then CPU. Models defaults to a RAM-compatible filter; downloads are blocked when storage or RAM fails the preflight.
 
+Default canvas is Luminous Day (`#F7F5F0`, lotus mark, plum `#5B4B8A`). Settings → Aura switches to Twilight Calm. Focus ambient is a procedural bed (Tibetan bowl default, warm wind, alpha clarity, forest dawn), not a water-rush loop.
+
 ## Building
 ```bash
 ./gradlew test

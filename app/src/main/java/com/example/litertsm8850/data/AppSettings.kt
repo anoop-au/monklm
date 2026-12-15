@@ -75,6 +75,14 @@ class AppSettings(context: Context) {
  get() = prefs.getBoolean(KEY_FOCUS_WATER, true)
  set(value) = prefs.edit { putBoolean(KEY_FOCUS_WATER, value) }
 
+ var auraTheme: String
+ get() = prefs.getString(KEY_AURA, "luminous") ?: "luminous"
+ set(value) = prefs.edit { putString(KEY_AURA, value) }
+
+ var focusSoundscape: String
+ get() = prefs.getString(KEY_SOUNDSCAPE, "bowl") ?: "bowl"
+ set(value) = prefs.edit { putString(KEY_SOUNDSCAPE, value) }
+
  var stressKeepKv: Boolean
         get() = prefs.getBoolean(KEY_STRESS_KEEP_KV, true)
         set(value) = prefs.edit { putBoolean(KEY_STRESS_KEEP_KV, value) }
@@ -95,6 +103,8 @@ class AppSettings(context: Context) {
  private const val KEY_TOP_K = "top_k"
  private const val KEY_READING_MODE = "reading_mode"
  private const val KEY_FOCUS_WATER = "focus_water"
+ private const val KEY_AURA = "aura_theme"
+ private const val KEY_SOUNDSCAPE = "focus_soundscape"
 
         private fun createPrefs(context: Context): Pair<SharedPreferences, Boolean> {
         return try {

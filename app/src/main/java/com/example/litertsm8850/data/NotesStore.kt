@@ -42,12 +42,13 @@ class NotesStore(context: Context) {
  }
  }
 
- suspend fun create(title: String = "Untitled", body: String = ""): NoteItem {
+ suspend fun create(title: String = "Untitled", body: String = "", category: String = "Today"): NoteItem {
  val n = NoteItem(
  id = UUID.randomUUID().toString(),
  title = title.ifBlank { "Untitled" },
  body = body,
- updatedAtMs = System.currentTimeMillis()
+ updatedAtMs = System.currentTimeMillis(),
+ category = category
  )
  return save(n)
  }
@@ -70,7 +71,8 @@ class NotesStore(context: Context) {
  id = o.optString("id"),
  title = o.optString("title"),
  body = o.optString("body"),
- updatedAtMs = o.optLong("updatedAtMs", 0L)
+ updatedAtMs = o.optLong("updatedAtMs", 0L),
+ category = o.optString("category", "Today").ifBlank { "Today" }
  )
  )
  }
@@ -87,6 +89,7 @@ class NotesStore(context: Context) {
  .put("title", n.title)
  .put("body", n.body)
  .put("updatedAtMs", n.updatedAtMs)
+ .put("category", n.category)
  )
  }
  val tmp = File(root, "notepad.json.tmp")

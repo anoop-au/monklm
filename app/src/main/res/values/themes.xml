@@ -1,5 +1,5 @@
 <resources>
     <style name="Theme.Material3.DayNight.NoActionBar" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowBackground">#F7F5F0</item>
     </style>
 </resources>
