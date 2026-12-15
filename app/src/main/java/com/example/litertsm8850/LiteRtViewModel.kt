@@ -131,6 +131,8 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     var focusRunning by mutableStateOf(false)
     var focusWaterSounds by mutableStateOf(settings.focusWaterSounds)
     var focusMotion by mutableStateOf(true)
+ /** Fraction of the Focus screen currently covered by a modal sheet/dialog (1f = fully covered). */
+ val focusCovered: Float get() = if (showSettings || showAddHf) 1f else 0f
     private var focusJob: Job? = null
 
     // Notes (plain notepad)

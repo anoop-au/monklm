@@ -1,19 +1,29 @@
 package com.example.litertsm8850
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -90,6 +100,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -108,6 +119,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlin.math.sin
 import androidx.core.content.FileProvider
 import com.example.litertsm8850.data.ChatModes
 import com.example.litertsm8850.data.ModelCategory
@@ -912,43 +927,132 @@ private fun ChatComposer(vm: LiteRtViewModel) {
     }
 }
 
+/** "Monk by the Water": dark sky-to-water gradient, drifting ripples, and a seated monk silhouette. */
+@Composable
+private fun MonkWatersScene(modifier: Modifier = Modifier, drift: Float = 0f, breathe: Float = 1f) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val horizon = h * 0.58f
+        drawRect(Brush.verticalGradient(listOf(Lr.BgDeep, Lr.SurfaceStrong, Lr.Surface2), endY = horizon))
+        drawCircle(
+            Brush.radialGradient(listOf(Lr.Water.copy(alpha = 0.22f), Color.Transparent), center = Offset(w * 0.78f, h * 0.22f), radius = w * 0.34f),
+            radius = w * 0.34f,
+            center = Offset(w * 0.78f, h * 0.22f)
+        )
+        drawRect(Brush.verticalGradient(listOf(Lr.WaterSoft.copy(alpha = 0.55f), Lr.BgDeep), startY = horizon, endY = h), topLeft = Offset(0f, horizon), size = Size(w, h - horizon))
+        for (i in 0 until 9) {
+            val t = i / 8f
+            val y = horizon + (h - horizon) * (0.08f + t * 0.82f)
+            val phase = drift * 6.28318f + i * 0.9f
+            val len = w * (0.20f + 0.34f * kotlin.math.abs(sin(phase + i * 1.7f)) * (1f - 0.5f * t))
+            val x = w * 0.55f + (w * 0.35f) * sin(phase + i * 1.7f) - len / 2f
+            drawLine(
+                color = Lr.Water.copy(alpha = 0.10f + 0.16f * (1f - t)),
+                start = Offset(x, y),
+                end = Offset(x + len, y + 2.5f * sin(phase * 1.3f)),
+                strokeWidth = 1.6f + 1.4f * (1f - t),
+                cap = StrokeCap.Round
+            )
+        }
+        val bx = w * 0.40f
+        val by = horizon + (h - horizon) * 0.12f
+        drawOval(Lr.BgDeep, topLeft = Offset(bx - 58f, by - 6f), size = Size(116f, 22f))
+        drawOval(Lr.BgDeep, topLeft = Offset(bx - 26f * breathe, by - 58f * breathe), size = Size(52f * breathe, 74f * breathe))
+        drawCircle(Lr.BgDeep, radius = 14f, center = Offset(bx, by - 70f * breathe))
+    }
+}
+
 @Composable
 private fun FocusPane(vm: LiteRtViewModel) {
- val ctx = LocalContext.current
- DisposableEffect(vm.focusRunning, vm.focusWaterSounds) {
- if (vm.focusRunning && vm.focusWaterSounds) FocusAmbience.start(ctx) else FocusAmbience.stop()
- onDispose { FocusAmbience.stop() }
- }
- Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.55f)
-                .background(Brush.verticalGradient(listOf(Lr.BgDeep, Lr.Bg)))
-        )
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 48.dp)
-                .size(120.dp)
-                .background(Brush.radialGradient(listOf(Lr.Water.copy(alpha = 0.16f), Color.Transparent)))
-        )
+    val ctx = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var lifeActive by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycle) {
+        val obs = LifecycleEventObserver { _, e ->
+            lifeActive = when (e) {
+                Lifecycle.Event.ON_RESUME -> true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> false
+                else -> lifeActive
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+    val pm = remember(ctx) { ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager }
+    var powerSave by remember { mutableStateOf(pm?.isPowerSaveMode == true) }
+    DisposableEffect(ctx) {
+    val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+    val receiver = object : BroadcastReceiver() {
+    override fun onReceive(c: Context?, i: Intent?) {
+    powerSave = pm?.isPowerSaveMode == true
+    }
+    }
+    ContextCompat.registerReceiver(ctx, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    onDispose { runCatching { ctx.unregisterReceiver(receiver) } }
+    }
+    var animatorOff by remember { mutableStateOf(false) }
+    LaunchedEffect(lifeActive) {
+    animatorOff = runCatching {
+    Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    }.getOrDefault(1f) == 0f
+    }
+    val audioOn = FocusAmbiencePolicy.shouldPlayAudio(
+        focusRunning = vm.focusRunning,
+        waterSounds = vm.focusWaterSounds,
+        lifeActive = lifeActive,
+        powerSave = powerSave,
+        animatorOff = animatorOff,
+        overlayFraction = vm.focusCovered,
+        onFocusTab = vm.tab == AppTab.Focus
+    )
+    val motionOn = FocusAmbiencePolicy.shouldAnimate(vm.focusMotion, lifeActive, powerSave, animatorOff)
+    DisposableEffect(audioOn) {
+        if (audioOn) FocusAmbience.start(ctx) else FocusAmbience.stop()
+        onDispose { FocusAmbience.stop() }
+    }
+    val transition = rememberInfiniteTransition(label = "focusPacer")
+    val breathe: Float
+    val drift: Float
+    if (motionOn) {
+        breathe = transition.animateFloat(
+            initialValue = 0.86f, targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(tween(8000, easing = LinearEasing), RepeatMode.Reverse), label = "breathe"
+        ).value
+        drift = transition.animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Restart), label = "drift"
+        ).value
+    } else {
+        breathe = 1f
+        drift = 0f
+    }
+    Box(Modifier.fillMaxSize()) {
+        MonkWatersScene(Modifier.fillMaxWidth().fillMaxHeight(0.58f), drift = drift, breathe = breathe)
         Column(
             Modifier.fillMaxSize().padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.height(72.dp))
             Text("Focus", color = Lr.Muted, fontSize = 12.sp, letterSpacing = 2.sp)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
+            // 150dp breathing pacer: ring inhales 0.86 → 1.08 over 8 s, synced with the scene's monk.
+            Box(Modifier.size(150.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2f
+            drawCircle(Lr.Water.copy(alpha = 0.22f * breathe), radius = r * breathe, style = Stroke(width = 2.dp.toPx()))
+            drawCircle(Lr.Water.copy(alpha = 0.07f), radius = r * 0.92f)
+            }
             Text(
-                vm.focusClockLabel(),
-                color = Lr.Text,
-                fontSize = 56.sp,
-                fontWeight = FontWeight.Light,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 2.sp
+            vm.focusClockLabel(),
+            color = Lr.Text,
+            fontSize = 40.sp,
+            fontWeight = FontWeight.Light,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 1.sp
             )
-            Spacer(Modifier.height(6.dp))
+            }
+            Spacer(Modifier.height(10.dp))
             val progress = if (vm.focusDurationSec > 0) {
                 1f - (vm.focusRemainingSec.toFloat() / vm.focusDurationSec.toFloat())
             } else 0f
@@ -1030,7 +1134,12 @@ private fun FocusPane(vm: LiteRtViewModel) {
                 }
             }
             Spacer(Modifier.weight(1f))
-            Text("Breathe. No judgment. Local only.", color = Lr.Faint, fontSize = 11.sp)
+            Text(
+ "A minute counts. No streaks, no reminders, no catching up.",
+ color = Lr.Faint,
+ fontSize = 11.sp,
+ modifier = Modifier.padding(horizontal = 12.dp)
+ )
             Spacer(Modifier.height(20.dp))
         }
     }
