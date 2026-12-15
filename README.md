@@ -42,6 +42,9 @@ Without these files LiteRT falls back to GPU then CPU. Jackfruit never claims NP
 ## Native build
 NDK CMake (`app/src/main/cpp/`, arm64-v8a, `-O3`) produces `libjackfruit.so`.
 
+## Daily-driver shell
+Cover (21:9) shows Focus Glance only — no chat, no bottom nav. Timer, water audio, and the frame clock live on the ViewModel and keep running across hinge changes (`androidx.window` `WindowInfoTracker`). Reading mode is serif 14sp / 26sp line height, max width 380dp. Models search filters `modelQuery`. Chat composer includes a mic (`RECORD_AUDIO`, requested on tap).
+
 ## Building
 ```bash
 ./gradlew test

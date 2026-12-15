@@ -107,6 +107,20 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
  var topP by mutableFloatStateOf(settings.topP)
  var topK by mutableIntStateOf(settings.topK)
  var readingMode by mutableStateOf(settings.readingMode)
+    var chatOpen by mutableStateOf(false)
+    var readingText by mutableStateOf<String?>(null)
+    var modelQuery by mutableStateOf("")
+    var portrait by mutableStateOf(true)
+    /** Shared frame clock (ms) so Focus animation phase survives fold/unfold recomposition. */
+    var frameClockMs by mutableLongStateOf(0L)
+    /** FoldingFeature state reported by androidx.window: "flat", "half", or "folded" (21:9 cover). */
+    var foldState by mutableStateOf("flat")
+    /** True when the current window is the 21:9 cover. UI and auto-trigger both read this. */
+    var coverScreen by mutableStateOf(false)
+    /** Shared motion gate: false on ON_PAUSE, battery saver, animator scale 0, or idle chat occlusion. */
+    var ambientMotion by mutableStateOf(true)
+    /** End-of-session chime on the cover glance bell control. */
+    var focusBell by mutableStateOf(true)
     var showSettings by mutableStateOf(false)
     var showAddHf by mutableStateOf(false)
     var hfRepoInput by mutableStateOf("")
@@ -131,8 +145,23 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     var focusRunning by mutableStateOf(false)
     var focusWaterSounds by mutableStateOf(settings.focusWaterSounds)
     var focusMotion by mutableStateOf(true)
- /** Fraction of the Focus screen currently covered by a modal sheet/dialog (1f = fully covered). */
- val focusCovered: Float get() = if (showSettings || showAddHf) 1f else 0f
+ /** Fraction of the Focus screen covered by chat content when the conversation is open in the Chat tab. */
+ var chatCoverFraction by mutableFloatStateOf(0f)
+
+ /** Fraction of the Focus screen currently covered by a modal sheet, the reading overlay, or open chat (1f = fully covered). */
+ val focusCovered: Float
+  get() = when {
+   showSettings || showAddHf || readingText != null -> 1f
+   tab == AppTab.Chat && chatOpen -> chatCoverFraction
+   else -> 0f
+  }
+
+ /** Turn reading mode on/off from the conversation; turning it on opens the latest long answer in the reader. */
+ fun toggleReadingModeInChat() {
+  val next = !readingMode
+  readingMode = next
+  readingText = if (next) messages.lastOrNull { it.role == MsgRole.Assistant && it.text.isNotBlank() }?.text else null
+ }
     private var focusJob: Job? = null
 
     // Notes (plain notepad)
@@ -276,6 +305,7 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 focusRunning = false
                 focusJob = null
+                if (focusRemainingSec <= 0) chimeFocusBell()
             }
         }
     }
@@ -290,6 +320,15 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     fun focusClockLabel(): String {
         val s = focusRemainingSec.coerceAtLeast(0)
         return "%d:%02d".format(s / 60, s % 60)
+    }
+
+    private fun chimeFocusBell() {
+        if (!focusBell) return
+        runCatching {
+            val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 50)
+            tg.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 180)
+            mainHandler.postDelayed({ runCatching { tg.release() } }, 500)
+        }
     }
 
     // —— Notes ——
@@ -434,6 +473,8 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearChat() {
         messages.clear()
+        chatOpen = false
+        readingText = null
         conversationId = UUID.randomUUID().toString()
         viewModelScope.launch { chatStore.clearActive() }
         notice = "Chat cleared."
@@ -556,6 +597,7 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
         )
         viewModelScope.launch { persistChatHistory() }
         sending = true
+        chatOpen = true
         streamingAssistantId = null
         streamBuf.clear()
         streamChunkCount = 0
@@ -1346,9 +1388,13 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
         if (id != null) {
             val idx = messages.indexOfLast { it.id == id }
             if (idx >= 0) messages[idx] = messages[idx].copy(meta = meta)
-        }
-        viewModelScope.launch { persistChatHistory() }
-        history.add(
+            if (idx >= 0 && portrait && !coverScreen && foldState != "folded" && turn <= 0) {
+                val words = messages[idx].text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+                if (words > 120) readingText = messages[idx].text
+            }
+            }
+            viewModelScope.launch { persistChatHistory() }
+            history.add(
             0,
             BenchHistory(
                 run = when {

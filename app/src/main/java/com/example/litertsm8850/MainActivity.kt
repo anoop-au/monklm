@@ -1,6 +1,8 @@
 package com.example.litertsm8850
 
 import android.Manifest
+import android.app.Activity
+import android.speech.RecognizerIntent
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import android.content.ClipData
@@ -11,11 +13,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.core.LinearEasing
@@ -28,6 +32,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,7 +65,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AttachFile
@@ -73,6 +81,9 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.Settings
@@ -96,6 +107,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,6 +121,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -122,10 +135,16 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import kotlinx.coroutines.flow.collect
+import kotlin.math.cos
 import kotlin.math.sin
 import androidx.core.content.FileProvider
 import com.example.litertsm8850.data.ChatModes
 import com.example.litertsm8850.data.ModelCategory
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -145,6 +164,24 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotificationsIfNeeded()
+        // Fold state drives the shared Focus animation clock (phase keeps running across fold/unfold).
+        lifecycleScope.launch {
+            WindowInfoTracker.getOrCreate(this@MainActivity)
+                .windowLayoutInfo(this@MainActivity)
+                .collect { info ->
+                    val bounds = windowManager.currentWindowMetrics.bounds
+                    val density = resources.displayMetrics.density.coerceAtLeast(0.5f)
+                    val cover = CoverPosture.isCover(bounds.width() / density, bounds.height() / density)
+                    val fold = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()
+                    vm.coverScreen = cover
+                    vm.foldState = when {
+                        cover -> "folded"
+                        fold == null -> "flat"
+                        fold.state == FoldingFeature.State.HALF_OPENED -> "half"
+                        else -> "flat"
+                    }
+                }
+        }
         setContent {
             Surface(color = Lr.Bg, modifier = Modifier.fillMaxSize()) {
                 MonkRoot(vm)
@@ -172,6 +209,15 @@ private fun MonkRoot(vm: LiteRtViewModel) {
             .navigationBarsPadding()
     ) {
         val wide = maxWidth >= 600.dp
+        vm.portrait = maxHeight > maxWidth
+        // 21:9 cover (Fold 8 Ultra outer display is ~409dp wide, so a 360dp cutoff misses it).
+        val cover = CoverPosture.isCover(maxWidth.value, maxHeight.value)
+        vm.coverScreen = cover
+        FocusSessionHost(vm, cover)
+        if (cover) {
+            CoverGlance(vm)
+            return@BoxWithConstraints
+        }
         Column(Modifier.fillMaxSize()) {
             ErrorBanner(vm)
             if (wide) {
@@ -206,9 +252,15 @@ private fun MonkRoot(vm: LiteRtViewModel) {
                 }
             }
         }
+        // Reading mode is an exclusive full-screen route: suppress other overlays while it is open.
+        val reading = vm.readingText
+        if (reading != null) {
+        ReadingOverlay(vm, reading, Modifier.align(Alignment.BottomCenter))
+        } else {
         if (vm.showSettings) SettingsSheet(vm)
         if (vm.showAddHf) AddHfDialog(vm)
-    }
+        }
+        }
 }
 
 @Composable
@@ -315,6 +367,35 @@ private fun tabIcon(t: AppTab): ImageVector = when (t) {
 
 @Composable
 private fun TopBar(vm: LiteRtViewModel) {
+if (vm.tab == AppTab.Chat && vm.chatOpen) {
+ Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+  IconButton(onClick = { vm.chatOpen = false; vm.readingText = null }) {
+   Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to home", tint = Lr.Text, modifier = Modifier.size(20.dp))
+  }
+  Column(Modifier.weight(1f)) {
+   Text(if (vm.modelLoaded) vm.activeModelName else "New chat", color = Lr.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+   Text(if (vm.modelLoaded) "on-device · ${vm.selectedBackend.wire}" else "on-device · local", color = Lr.Faint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  }
+  StatusPill(text = if (vm.modelLoaded) "loaded" else "idle", fg = if (vm.modelLoaded) Lr.Green else Lr.Muted, bg = if (vm.modelLoaded) Lr.GreenBg else Lr.Surface)
+  Spacer(Modifier.width(6.dp))
+  Text(
+   if (vm.readingText != null) "Reading" else "Read",
+   color = if (vm.readingText != null || vm.readingMode) Lr.Accent else Lr.Muted,
+   fontSize = 11.sp,
+   fontWeight = FontWeight.SemiBold,
+   modifier = Modifier
+    .clip(RoundedCornerShape(999.dp))
+    .background(if (vm.readingText != null) Lr.AccentSoft else Color.Transparent)
+    .border(1.dp, Lr.Line, RoundedCornerShape(999.dp))
+    .clickable { vm.toggleReadingModeInChat() }
+    .padding(horizontal = 10.dp, vertical = 8.dp)
+  )
+  IconButton(onClick = { vm.showSettings = true }) {
+   Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Lr.Muted, modifier = Modifier.size(18.dp))
+  }
+ }
+ return
+}
     Row(
         Modifier
             .fillMaxWidth()
@@ -395,9 +476,76 @@ private fun ErrorBanner(vm: LiteRtViewModel) {
     }
 }
 
+private fun launchSpeech(speech: ActivityResultLauncher<Intent>, vm: LiteRtViewModel) {
+    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to MonkLM")
+    }
+    runCatching { speech.launch(intent) }.onFailure {
+        vm.dismissibleError = "Voice input isn't available on this device"
+    }
+}
+
 @Composable
 private fun ChatPane(vm: LiteRtViewModel) {
-    val listState = rememberLazyListState()
+ if (!vm.chatOpen && vm.chatCoverFraction != 0f) vm.chatCoverFraction = 0f
+ if (!vm.chatOpen) HomePane(vm) else ConversationPane(vm)
+}
+
+@Composable
+private fun HomePane(vm: LiteRtViewModel) {
+ Column(Modifier.fillMaxSize()) {
+  Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+   Spacer(Modifier.height(26.dp))
+   Text("Hi, ready when you are.", color = Lr.Text, fontSize = 28.sp, lineHeight = 34.sp, fontFamily = FontFamily.Serif)
+   Text("MonkLM runs fully on this device.", color = Lr.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+   Spacer(Modifier.height(22.dp))
+   ActiveModelCard(vm)
+   Spacer(Modifier.height(12.dp))
+   ModeSelector(vm)
+   Spacer(Modifier.height(18.dp))
+   Text("Try", color = Lr.Faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+   Spacer(Modifier.height(8.dp))
+   val suggestions = listOf("Summarise this", "Draft a reply", "Explain simply", "Plan my day")
+   suggestions.chunked(2).forEach { pair ->
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+     pair.forEach { sug ->
+      Text(sug, color = Lr.Text, fontSize = 13.sp, modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Lr.Surface).border(1.dp, Lr.Line, RoundedCornerShape(14.dp)).clickable { vm.draft = sug; vm.chatOpen = true }.padding(horizontal = 12.dp, vertical = 12.dp))
+     }
+     if (pair.size == 1) Spacer(Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(8.dp))
+   }
+   Spacer(Modifier.height(12.dp))
+  }
+  ChatComposer(vm)
+ }
+}
+
+@Composable
+private fun ConversationPane(vm: LiteRtViewModel) {
+ BoxWithConstraints(Modifier.fillMaxSize()) {
+   val twoPane = maxWidth >= 720.dp
+   if (twoPane) {
+     Row(Modifier.fillMaxSize()) {
+       Column(Modifier.weight(1f).fillMaxHeight()) { ConversationBody(vm) }
+       Column(
+         Modifier.width(340.dp).fillMaxHeight().padding(top = 8.dp, end = 8.dp),
+         verticalArrangement = Arrangement.Bottom
+       ) { ChatComposer(vm) }
+     }
+   } else {
+     Column(Modifier.fillMaxSize()) {
+       Box(Modifier.weight(1f).fillMaxWidth()) { ConversationBody(vm) }
+       ChatComposer(vm)
+     }
+   }
+ }
+}
+
+@Composable
+private fun ConversationBody(vm: LiteRtViewModel) {
+ val listState = rememberLazyListState()
     val lastText = vm.messages.lastOrNull()?.text?.length ?: 0
     LaunchedEffect(vm.messages.size, vm.sending, lastText) {
         if (vm.messages.isEmpty()) return@LaunchedEffect
@@ -407,6 +555,17 @@ private fun ChatPane(vm: LiteRtViewModel) {
         if (nearBottom || vm.sending) {
             listState.scrollToItem(last)
         }
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val viewport = info.viewportEndOffset - info.viewportStartOffset
+            ChatOcclusion.fraction(
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+                viewport
+            )
+        }.collect { vm.chatCoverFraction = it }
     }
     Column(Modifier.fillMaxSize()) {
         ActiveModelCard(vm)
@@ -521,11 +680,10 @@ private fun ChatPane(vm: LiteRtViewModel) {
                     Modifier.weight(1f)
                 )
                 StatChip(Icons.Outlined.Memory, vm.rssMb.toString(), "MB", Modifier.weight(1f))
-            }
-        }
-        ChatComposer(vm)
-    }
-}
+                }
+                }
+                }
+                }
 
 @Composable
 private fun ModeSelector(vm: LiteRtViewModel) {
@@ -689,6 +847,17 @@ private fun ChatComposer(vm: LiteRtViewModel) {
     }
     var showAttachMenu by remember { mutableStateOf(false) }
     var showTools by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val said = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
+        if (said.isEmpty()) return@rememberLauncherForActivityResult
+        vm.draft = if (vm.draft.isBlank()) said else vm.draft.trimEnd() + " " + said
+        vm.chatOpen = true
+    }
+    val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchSpeech(speech, vm) else vm.dismissibleError = "Microphone permission is needed for voice input"
+    }
 
     Column(
         Modifier
@@ -798,6 +967,17 @@ private fun ChatComposer(vm: LiteRtViewModel) {
                     contentDescription = "Attach",
                     tint = if (showAttachMenu || vm.pendingAttachments.isNotEmpty()) Lr.Accent else Lr.Muted
                 )
+            }
+            IconButton(
+                onClick = {
+                    val granted = ContextCompat.checkSelfPermission(
+                        ctx, Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) launchSpeech(speech, vm) else micPerm.launch(Manifest.permission.RECORD_AUDIO)
+                },
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(Icons.Outlined.Mic, contentDescription = "Voice input", tint = Lr.Muted)
             }
             TextField(
                 value = vm.draft,
@@ -964,7 +1144,7 @@ private fun MonkWatersScene(modifier: Modifier = Modifier, drift: Float = 0f, br
 }
 
 @Composable
-private fun FocusPane(vm: LiteRtViewModel) {
+private fun FocusSessionHost(vm: LiteRtViewModel, cover: Boolean) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var lifeActive by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
@@ -982,47 +1162,269 @@ private fun FocusPane(vm: LiteRtViewModel) {
     val pm = remember(ctx) { ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager }
     var powerSave by remember { mutableStateOf(pm?.isPowerSaveMode == true) }
     DisposableEffect(ctx) {
-    val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
-    val receiver = object : BroadcastReceiver() {
-    override fun onReceive(c: Context?, i: Intent?) {
-    powerSave = pm?.isPowerSaveMode == true
-    }
-    }
-    ContextCompat.registerReceiver(ctx, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-    onDispose { runCatching { ctx.unregisterReceiver(receiver) } }
+        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) {
+                powerSave = pm?.isPowerSaveMode == true
+            }
+        }
+        ContextCompat.registerReceiver(ctx, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { runCatching { ctx.unregisterReceiver(receiver) } }
     }
     var animatorOff by remember { mutableStateOf(false) }
     LaunchedEffect(lifeActive) {
-    animatorOff = runCatching {
-    Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-    }.getOrDefault(1f) == 0f
+        animatorOff = runCatching {
+            Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f) == 0f
     }
+    val onFocusSurface = vm.tab == AppTab.Focus || cover
+    val overlay = if (cover) 0f else vm.focusCovered
     val audioOn = FocusAmbiencePolicy.shouldPlayAudio(
         focusRunning = vm.focusRunning,
         waterSounds = vm.focusWaterSounds,
         lifeActive = lifeActive,
         powerSave = powerSave,
         animatorOff = animatorOff,
-        overlayFraction = vm.focusCovered,
-        onFocusTab = vm.tab == AppTab.Focus
+        overlayFraction = overlay,
+        onFocusTab = onFocusSurface
     )
-    val motionOn = FocusAmbiencePolicy.shouldAnimate(vm.focusMotion, lifeActive, powerSave, animatorOff)
+    val motionOn = FocusAmbiencePolicy.shouldAnimate(
+        motionPref = vm.focusMotion,
+        lifeActive = lifeActive,
+        powerSave = powerSave,
+        animatorOff = animatorOff,
+        focusRunning = vm.focusRunning,
+        overlayFraction = overlay
+    )
+    if (vm.ambientMotion != motionOn) vm.ambientMotion = motionOn
     DisposableEffect(audioOn) {
         if (audioOn) FocusAmbience.start(ctx) else FocusAmbience.stop()
         onDispose { FocusAmbience.stop() }
     }
-    val transition = rememberInfiniteTransition(label = "focusPacer")
+    FrameClockTicker { if (motionOn) vm.frameClockMs = it }
+}
+
+@Composable
+private fun CoverGlance(vm: LiteRtViewModel) {
+    val sessionActive = vm.focusRunning || vm.focusRemainingSec != vm.focusDurationSec
+    val openFocus = Modifier.clickable(
+        indication = null,
+        interactionSource = remember { MutableInteractionSource() }
+    ) { vm.selectTab(AppTab.Focus) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Lr.Bg)
+            .then(openFocus)
+            .padding(horizontal = 28.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!sessionActive) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Focus", color = Lr.Muted, fontSize = 12.sp, letterSpacing = 2.sp)
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "A minute counts.",
+                    color = Lr.Text,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Light,
+                    fontFamily = FontFamily.Serif
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("Tap to open Focus", color = Lr.Faint, fontSize = 13.sp)
+            }
+        } else {
+            val motionOn = vm.ambientMotion
+            val phase = if (motionOn) (vm.frameClockMs % 9000L) / 9000f else 0f
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "Focus · ${vm.focusDurationSec / 60} min",
+                    color = Lr.Muted,
+                    fontSize = 12.sp,
+                    letterSpacing = 1.5.sp
+                )
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    vm.focusClockLabel(),
+                    color = Lr.Text,
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = 1.sp
+                )
+                Spacer(Modifier.height(18.dp))
+                Canvas(Modifier.fillMaxWidth().height(28.dp)) {
+                    val y = size.height / 2f
+                    val x = size.width * (0.12f + 0.28f * phase)
+                    drawLine(
+                        color = Lr.Water.copy(alpha = 0.9f),
+                        start = Offset(x, y),
+                        end = Offset(x + size.width * 0.42f, y + 1.5f * sin(phase * 6.28318f)),
+                        strokeWidth = 2.4f,
+                        cap = StrokeCap.Round
+                    )
+                }
+                Spacer(Modifier.height(22.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    CoverControl(
+                        icon = if (vm.focusRunning) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        label = if (vm.focusRunning) "Pause" else "Resume",
+                        tint = Lr.Text,
+                        on = vm.focusRunning
+                    ) { vm.toggleFocus() }
+                    CoverControl(
+                        icon = Icons.Outlined.WaterDrop,
+                        label = if (vm.focusWaterSounds) "Water on" else "Water off",
+                        tint = if (vm.focusWaterSounds) Lr.Water else Lr.Faint,
+                        on = vm.focusWaterSounds
+                    ) { vm.focusWaterSounds = !vm.focusWaterSounds }
+                    CoverControl(
+                        icon = Icons.Outlined.Notifications,
+                        label = if (vm.focusBell) "Bell on" else "Bell off",
+                        tint = if (vm.focusBell) Lr.Accent else Lr.Faint,
+                        on = vm.focusBell
+                    ) { vm.focusBell = !vm.focusBell }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(coverEndCaption(vm), color = Lr.Faint, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoverControl(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    on: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        Modifier
+            .size(52.dp)
+            .clip(CircleShape)
+            .border(1.6.dp, if (on) tint.copy(alpha = 0.75f) else Lr.Hairline, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun coverEndCaption(vm: LiteRtViewModel): String {
+    if (vm.focusRemainingSec <= 0) return "Ended"
+    val endMs = System.currentTimeMillis() + vm.focusRemainingSec * 1000L
+    val fmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+    return "Ends ${fmt.format(Date(endMs))}"
+}
+
+@Composable
+private fun ReadingOverlay(vm: LiteRtViewModel, text: String, modifier: Modifier = Modifier) {
+    val question = remember(text, vm.messages.size) {
+        val idx = vm.messages.indexOfLast { it.role == MsgRole.Assistant && it.text == text }
+        if (idx > 0) vm.messages.subList(0, idx).lastOrNull { it.role == MsgRole.User }?.text else null
+    }
+    val minutes = remember(text) { ReadingEstimate.minutes(text) }
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(Lr.Bg.copy(alpha = 0.97f))
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() }
+            ) {}
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Reading mode",
+                    color = Lr.Text,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Lr.AccentSoft)
+                        .border(1.dp, Lr.Accent.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (vm.readingMode) "On" else "Off",
+                    color = if (vm.readingMode) Lr.Accent else Lr.Muted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { vm.toggleReadingModeInChat() }
+                        .padding(horizontal = 12.dp, vertical = 14.dp)
+                )
+                IconButton(onClick = { vm.readingText = null }) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Close reading mode", tint = Lr.Text)
+                }
+            }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .widthIn(max = 380.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 18.dp, bottom = 12.dp)
+            ) {
+                if (!question.isNullOrBlank()) {
+                    Text(
+                        question,
+                        color = Lr.Text,
+                        fontSize = 14.sp,
+                        lineHeight = 22.sp,
+                        modifier = Modifier
+                            .widthIn(max = 300.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Lr.AccentSoft)
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                    Spacer(Modifier.height(22.dp))
+                }
+                Text(
+                    text,
+                    color = Lr.Text,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 14.sp,
+                    lineHeight = 26.sp
+                )
+            }
+            Text(
+                "$minutes min read · generated on-device",
+                color = Lr.Faint,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FrameClockTicker(onTick: (Long) -> Unit) {
+    LaunchedEffect(Unit) {
+        while (true) withFrameNanos { onTick(it / 1_000_000L) }
+    }
+}
+
+@Composable
+private fun FocusPane(vm: LiteRtViewModel) {
+    val motionOn = vm.ambientMotion
+    val clockMs = vm.frameClockMs
     val breathe: Float
     val drift: Float
     if (motionOn) {
-        breathe = transition.animateFloat(
-            initialValue = 0.86f, targetValue = 1.08f,
-            animationSpec = infiniteRepeatable(tween(8000, easing = LinearEasing), RepeatMode.Reverse), label = "breathe"
-        ).value
-        drift = transition.animateFloat(
-            initialValue = 0f, targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Restart), label = "drift"
-        ).value
+        breathe = 0.97f + 0.11f * sin(2.0 * Math.PI * (clockMs % 8000L) / 8000.0).toFloat()
+        drift = (clockMs % 24000L) / 24000f
     } else {
         breathe = 1f
         drift = 0f
@@ -1270,10 +1672,9 @@ private fun formatNoteTime(ms: Long): String {
 @Composable
 private fun BenchPane(vm: LiteRtViewModel) {
     val scroll = rememberScrollState()
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val compact = maxWidth < 520.dp
+        val compact = maxWidth < 520.dp
+        val twoCol = maxWidth >= 720.dp
         Column(
             Modifier
                 .fillMaxSize()
@@ -1281,114 +1682,146 @@ private fun BenchPane(vm: LiteRtViewModel) {
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("Backend matrix", filled = true) { vm.runBackendMatrix() }
-                Pill("Purge loop ×3", outlined = true) { vm.runPurgeLoop(3) }
-                Pill("Export", outlined = true) {
-                scope.launch {
-                val csv = vm.exportBenchCsv()
-                val uri = withContext(Dispatchers.IO) {
-                val dir = File(ctx.cacheDir, "exports").apply { mkdirs() }
-                // Keep only the newest export so cacheDir never accumulates CSVs.
-                dir.listFiles()?.forEach { it.delete() }
-                val out = File(dir, "monklm-bench-${System.currentTimeMillis()}.csv")
-                out.writeText(csv)
-                FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", out)
+            BenchActions(vm)
+            MetricGrid(compact && !twoCol, vm)
+            if (twoCol) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        DecodeCard(vm)
+                        MatrixCard(vm)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HistoryCard(vm)
+                    }
+                }
+            } else {
+                DecodeCard(vm)
+                MatrixCard(vm)
+                HistoryCard(vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BenchActions(vm: LiteRtViewModel) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    Pill("Backend matrix", filled = true) { vm.runBackendMatrix() }
+    Pill("Purge loop ×3", outlined = true) { vm.runPurgeLoop(3) }
+    Pill("Export", outlined = true) {
+    scope.launch {
+    val csv = vm.exportBenchCsv()
+    val uri = withContext(Dispatchers.IO) {
+                    val dir = File(ctx.cacheDir, "exports").apply { mkdirs() }
+                    dir.listFiles()?.forEach { it.delete() }
+                    val out = File(dir, "monklm-bench-${System.currentTimeMillis()}.csv")
+                    out.writeText(csv)
+                    FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", out)
                 }
                 val send = Intent(Intent.ACTION_SEND).apply {
-                type = "text/csv"
-                putExtra(Intent.EXTRA_SUBJECT, "MonkLM bench export")
-                putExtra(Intent.EXTRA_STREAM, uri)
-                clipData = ClipData.newUri(ctx.contentResolver, "MonkLM bench export", uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    type = "text/csv"
+                    putExtra(Intent.EXTRA_SUBJECT, "MonkLM bench export")
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    clipData = ClipData.newUri(ctx.contentResolver, "MonkLM bench export", uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 ctx.startActivity(Intent.createChooser(send, "Export bench CSV"))
                 }
                 }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pill("M1 HW probe", filled = true) { vm.runHwProbe() }
+        Pill("M2 kernel", outlined = true) { vm.runKernelBench() }
+    }
+}
+
+@Composable
+private fun DecodeCard(vm: LiteRtViewModel) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Lr.CardRadius))
+            .background(Lr.Surface)
+            .padding(16.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text("Decode speed", color = Lr.Muted, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        String.format(Locale.US, "%.1f", vm.tokPerSec),
+                        color = Lr.Text,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(" tok/s", color = Lr.Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("M1 HW probe", filled = true) { vm.runHwProbe() }
-                Pill("M2 kernel", outlined = true) { vm.runKernelBench() }
-            }
-            // Single-column metrics on compact; 2-col on wide — no Live rail duplication on Bench.
-            MetricGrid(compact, vm)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(Lr.CardRadius))
-                    .background(Lr.Surface)
-                    .padding(16.dp)
+            StatusPill("Live", Lr.Green, Lr.GreenBg)
+        }
+        Sparkline(vm.tpsSamples.toList(), Modifier.fillMaxWidth().height(56.dp).padding(top = 16.dp))
+    }
+}
+
+@Composable
+private fun MatrixCard(vm: LiteRtViewModel) {
+    if (vm.matrixResults.isEmpty()) return
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Lr.CardRadius))
+            .background(Lr.Surface)
+            .padding(12.dp)
+    ) {
+        Text("Backend matrix", color = Lr.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(Modifier.height(8.dp))
+        vm.matrixResults.forEach { r ->
+            Text(
+                "${r.backend} cold ${r.coldMs} ttft ${r.ttftMs} ${String.format(Locale.US, "%.1f", r.decodeTps)} tok/s rss ${r.peakRss}",
+                color = Lr.Text,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.padding(vertical = 3.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryCard(vm: LiteRtViewModel) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Lr.CardRadius))
+            .background(Lr.Surface)
+            .padding(8.dp)
+    ) {
+        Text(
+            "History",
+            color = Lr.Text,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(8.dp)
+        )
+        if (vm.history.isEmpty()) {
+            Text("Run a prompt to record history.", color = Lr.Faint, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+        }
+        vm.history.forEach { h ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column {
-                        Text("Decode speed", color = Lr.Muted, fontSize = 12.sp)
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text(
-                                String.format(Locale.US, "%.1f", vm.tokPerSec),
-                                color = Lr.Text,
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = FontFamily.Monospace
-                            )
-                            Text(" tok/s", color = Lr.Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
-                        }
-                    }
-                    StatusPill("Live", Lr.Green, Lr.GreenBg)
+                Column(Modifier.weight(1f)) {
+                    Text(h.run, color = Lr.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${h.whenLabel} · ${h.note}", color = Lr.Faint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Sparkline(vm.tpsSamples.toList(), Modifier.fillMaxWidth().height(56.dp).padding(top = 16.dp))
-            }
-            if (vm.matrixResults.isNotEmpty()) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(Lr.CardRadius))
-                        .background(Lr.Surface)
-                        .padding(12.dp)
-                ) {
-                    Text("Backend matrix", color = Lr.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Spacer(Modifier.height(8.dp))
-                    vm.matrixResults.forEach { r ->
-                        Text(
-                            "${r.backend}  cold ${r.coldMs}  ttft ${r.ttftMs}  ${String.format(Locale.US, "%.1f", r.decodeTps)} tok/s  rss ${r.peakRss}",
-                            color = Lr.Text,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.padding(vertical = 3.dp)
-                        )
-                    }
-                }
-            }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(Lr.CardRadius))
-                    .background(Lr.Surface)
-                    .padding(8.dp)
-            ) {
-                Text(
-                    "History",
-                    color = Lr.Text,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(8.dp)
-                )
-                if (vm.history.isEmpty()) {
-                    Text("Run a prompt to record history.", color = Lr.Faint, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
-                }
-                vm.history.forEach { h ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(h.run, color = Lr.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${h.whenLabel} · ${h.note}", color = Lr.Faint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(h.speed, color = Lr.Text, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                            Text("${h.ttft} TTFT", color = Lr.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                        }
-                    }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(h.speed, color = Lr.Text, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                    Text("${h.ttft} TTFT", color = Lr.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                 }
             }
         }
@@ -1477,9 +1910,11 @@ private fun LiveTelemetryPane(vm: LiteRtViewModel) {
 private fun ModelsPane(vm: LiteRtViewModel) {
     val scroll = rememberScrollState()
     LaunchedEffect(Unit) { vm.refreshModels() }
+    val q = vm.modelQuery
     val filtered = vm.modelCards.filter { c ->
-        val f = vm.modelCategoryFilter
-        f == null || c.category == f || (c.custom && f == ModelCategory.Fast)
+        val catOk = vm.modelCategoryFilter == null || c.category == vm.modelCategoryFilter ||
+            (c.custom && vm.modelCategoryFilter == ModelCategory.Fast)
+        catOk && ModelQuery.matches(q, displayModelName(c), c.fileName, c.detail, c.category.label)
     }
     Column(
         Modifier
@@ -1489,6 +1924,28 @@ private fun ModelsPane(vm: LiteRtViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         ModelsActionBar(vm)
+        TextField(
+            value = vm.modelQuery,
+            onValueChange = { vm.modelQuery = it },
+            placeholder = { Text("Search models", color = Lr.Faint) },
+            leadingIcon = {
+                Icon(Icons.Outlined.Search, contentDescription = "Search models", tint = Lr.Muted)
+            },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp)),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Lr.Surface,
+                unfocusedContainerColor = Lr.Surface,
+                disabledContainerColor = Lr.Surface,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                cursorColor = Lr.Accent,
+                focusedTextColor = Lr.Text,
+                unfocusedTextColor = Lr.Text
+            )
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("On-device models", color = Lr.Muted, fontSize = 13.sp)
             Text(
@@ -1623,6 +2080,21 @@ private fun ModelCard(vm: LiteRtViewModel, m: ModelCardState) {
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.6.dp, Lr.Hairline, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Outlined.Memory,
+                    contentDescription = null,
+                    tint = Lr.Water,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(end = 10.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1941,7 +2413,14 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
  modifier = Modifier
  .clip(RoundedCornerShape(20.dp))
  .background(if (sel) Lr.Accent else Lr.Surface2)
- .clickable { vm.readingMode = on }
+ .clickable {
+  vm.readingMode = on
+  vm.readingText = if (on) {
+   vm.messages.lastOrNull { it.role == MsgRole.Assistant && it.text.isNotBlank() }?.text
+  } else {
+   null
+  }
+ }
  .padding(horizontal = 16.dp, vertical = 8.dp)
  )
  }

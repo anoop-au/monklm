@@ -25,6 +25,12 @@ object FocusAmbiencePolicy {
  motionPref: Boolean,
  lifeActive: Boolean,
  powerSave: Boolean,
- animatorOff: Boolean
- ): Boolean = motionPref && lifeActive && !powerSave && !animatorOff
+ animatorOff: Boolean,
+ focusRunning: Boolean = true,
+ overlayFraction: Float = 0f
+ ): Boolean {
+  // Spec §5: chat covering >80% pauses motion only when no Focus session is running.
+  val chatOccludes = !focusRunning && overlayFraction > OCCLUSION_LIMIT
+  return motionPref && lifeActive && !powerSave && !animatorOff && !chatOccludes
+ }
 }

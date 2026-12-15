@@ -33,4 +33,26 @@ class FocusAmbiencePolicyTest {
         assertThat(FocusAmbiencePolicy.shouldAnimate(motionPref = true, lifeActive = true, powerSave = true, animatorOff = false)).isFalse()
         assertThat(FocusAmbiencePolicy.shouldAnimate(motionPref = true, lifeActive = true, powerSave = false, animatorOff = true)).isFalse()
     }
+
+    @Test
+    fun animationPausesWhenChatOccludesAndFocusIsIdle() {
+        assertThat(
+            FocusAmbiencePolicy.shouldAnimate(
+                motionPref = true, lifeActive = true, powerSave = false, animatorOff = false,
+                focusRunning = false, overlayFraction = 0.81f
+            )
+        ).isFalse()
+        assertThat(
+            FocusAmbiencePolicy.shouldAnimate(
+                motionPref = true, lifeActive = true, powerSave = false, animatorOff = false,
+                focusRunning = false, overlayFraction = 0.8f
+            )
+        ).isTrue()
+        assertThat(
+            FocusAmbiencePolicy.shouldAnimate(
+                motionPref = true, lifeActive = true, powerSave = false, animatorOff = false,
+                focusRunning = true, overlayFraction = 0.95f
+            )
+        ).isTrue()
+    }
 }
