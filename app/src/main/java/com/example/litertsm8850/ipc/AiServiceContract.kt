@@ -38,6 +38,10 @@ object AiServiceContract {
     /** Bounded thinking (Gemma 4 / MedGemma). */
     const val KEY_ENABLE_THINKING = "enable_thinking"
     const val KEY_THINKING_BUDGET = "thinking_budget"
+ /** Sampling config applied to LiteRT-LM ConversationConfig. */
+ const val KEY_TEMPERATURE = "temperature"
+ const val KEY_TOP_P = "top_p"
+ const val KEY_TOP_K = "top_k"
     const val KEY_STRESS_TURNS = "stress_turns"
     const val KEY_STRESS_KEEP_KV = "stress_keep_kv"
     const val KEY_STRESS_FINAL = "stress_final"

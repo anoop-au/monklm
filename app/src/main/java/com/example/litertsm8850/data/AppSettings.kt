@@ -55,7 +55,27 @@ class AppSettings(context: Context) {
         get() = prefs.getString(KEY_CUSTOM_SYSTEM, "") ?: ""
         set(value) = prefs.edit { putString(KEY_CUSTOM_SYSTEM, value) }
 
-    var stressKeepKv: Boolean
+    var temperature: Float
+ get() = prefs.getFloat(KEY_TEMPERATURE, 1.0f)
+ set(value) = prefs.edit { putFloat(KEY_TEMPERATURE, value.coerceIn(0f, 2f)) }
+
+ var topP: Float
+ get() = prefs.getFloat(KEY_TOP_P, 0.95f)
+ set(value) = prefs.edit { putFloat(KEY_TOP_P, value.coerceIn(0.05f, 1f)) }
+
+ var topK: Int
+ get() = prefs.getInt(KEY_TOP_K, 40)
+ set(value) = prefs.edit { putInt(KEY_TOP_K, value.coerceIn(1, 200)) }
+
+ var readingMode: Boolean
+ get() = prefs.getBoolean(KEY_READING_MODE, false)
+ set(value) = prefs.edit { putBoolean(KEY_READING_MODE, value) }
+
+ var focusWaterSounds: Boolean
+ get() = prefs.getBoolean(KEY_FOCUS_WATER, true)
+ set(value) = prefs.edit { putBoolean(KEY_FOCUS_WATER, value) }
+
+ var stressKeepKv: Boolean
         get() = prefs.getBoolean(KEY_STRESS_KEEP_KV, true)
         set(value) = prefs.edit { putBoolean(KEY_STRESS_KEEP_KV, value) }
 
@@ -70,6 +90,11 @@ class AppSettings(context: Context) {
         private const val KEY_CHAT_MODE = "chat_mode"
         private const val KEY_CUSTOM_SYSTEM = "custom_system"
         private const val KEY_STRESS_KEEP_KV = "stress_keep_kv"
+ private const val KEY_TEMPERATURE = "temperature"
+ private const val KEY_TOP_P = "top_p"
+ private const val KEY_TOP_K = "top_k"
+ private const val KEY_READING_MODE = "reading_mode"
+ private const val KEY_FOCUS_WATER = "focus_water"
 
         private fun createPrefs(context: Context): Pair<SharedPreferences, Boolean> {
         return try {

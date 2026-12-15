@@ -25,8 +25,11 @@ interface InferenceEngine {
         maxNumTokens: Int,
         systemInstruction: String? = null,
         enableThinking: Boolean = false,
-        thinkingTokenBudget: Int = 512
-    )
+        thinkingTokenBudget: Int = 512,
+        temperature: Float = 1.0f,
+        topP: Float = 0.95f,
+        topK: Int = 40
+        )
 
     fun resolvedBackendLabel(): String
 

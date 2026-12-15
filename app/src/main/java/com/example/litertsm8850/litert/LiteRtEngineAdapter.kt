@@ -9,6 +9,7 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import kotlinx.coroutines.CancellationException
 import timber.log.Timber
@@ -34,6 +35,9 @@ class LiteRtEngineAdapter(
     private var systemInstruction: String? = null
     private var enableThinking: Boolean = false
     private var thinkingBudget: Int = 512
+ private var temperature: Float = 1.0f
+ private var topP: Float = 0.95f
+ private var topK: Int = 40
 
     // Wider upper bound so Settings can pass 8192 / 32768 for long-context experiments.
     override fun contextTokenBounds(): IntRange = 512..32768
@@ -52,12 +56,18 @@ class LiteRtEngineAdapter(
         maxNumTokens: Int,
         systemInstruction: String?,
         enableThinking: Boolean,
-        thinkingTokenBudget: Int
-    ) {
+        thinkingTokenBudget: Int,
+        temperature: Float,
+        topP: Float,
+        topK: Int
+        ) {
         teardown()
         this.systemInstruction = systemInstruction?.trim()?.takeIf { it.isNotEmpty() }
         this.enableThinking = enableThinking
         this.thinkingBudget = thinkingTokenBudget.coerceIn(64, 4096)
+ this.temperature = temperature.coerceIn(0f, 2f)
+ this.topP = topP.coerceIn(0.05f, 1f)
+ this.topK = topK.coerceIn(1, 200)
         maxTokens = maxNumTokens.coerceIn(contextTokenBounds())
         val file = File(modelPath)
         if (!file.isFile) throw IllegalArgumentException("Model not found: $modelPath")
@@ -170,13 +180,20 @@ class LiteRtEngineAdapter(
         } else {
             ThinkingConfig(enableThinking = false)
         }
+        val sampler = SamplerConfig(
+        topK = topK,
+        topP = topP.toDouble(),
+        temperature = temperature.toDouble(),
+        seed = 0
+        )
         return if (sys != null) {
-            ConversationConfig(
-                systemInstruction = Contents.of(sys),
-                thinkingConfig = thinking
-            )
+        ConversationConfig(
+        systemInstruction = Contents.of(sys),
+        samplerConfig = sampler,
+        thinkingConfig = thinking
+        )
         } else {
-            ConversationConfig(thinkingConfig = thinking)
+        ConversationConfig(samplerConfig = sampler, thinkingConfig = thinking)
         }
     }
 

@@ -73,6 +73,7 @@ import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -450,8 +451,8 @@ private fun ChatPane(vm: LiteRtViewModel) {
                             .background(Lr.Surface)
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
-                        MarkdownBubble(m.text) { label, code -> vm.copyToClipboard(label, code) }
-                        Row(
+                        MarkdownBubble(m.text, vm.readingMode) { label, code -> vm.copyToClipboard(label, code) }
+                         if (!vm.readingMode) Row(
                             Modifier.fillMaxWidth().padding(top = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -913,7 +914,12 @@ private fun ChatComposer(vm: LiteRtViewModel) {
 
 @Composable
 private fun FocusPane(vm: LiteRtViewModel) {
-    Box(Modifier.fillMaxSize()) {
+ val ctx = LocalContext.current
+ DisposableEffect(vm.focusRunning, vm.focusWaterSounds) {
+ if (vm.focusRunning && vm.focusWaterSounds) FocusAmbience.start(ctx) else FocusAmbience.stop()
+ onDispose { FocusAmbience.stop() }
+ }
+ Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -996,7 +1002,7 @@ private fun FocusPane(vm: LiteRtViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text("Water sounds", color = Lr.Text, fontSize = 13.sp)
                     Text(
-                        if (vm.focusWaterSounds) "Soft loop · placeholder (no stream yet)" else "Off",
+                        if (vm.focusWaterSounds) "Generated soft wash · loops while timer runs" else "Off",
                         color = Lr.Faint,
                         fontSize = 11.sp
                     )
@@ -1665,6 +1671,21 @@ private fun formatBytesShort(bytes: Long): String =
     else "${bytes / 1_000_000} MB"
 
 @Composable
+private fun SamplingSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, fmt: String, onChange: (Float) -> Unit) {
+ Column(Modifier.padding(top = 10.dp)) {
+ Row(verticalAlignment = Alignment.CenterVertically) {
+ Text(label, color = Lr.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+ Text(String.format(fmt, value), color = Lr.Teal, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+ }
+ Slider(
+ value = value.coerceIn(range.start, range.endInclusive),
+ onValueChange = onChange,
+ valueRange = range
+ )
+ }
+}
+
+@Composable
 private fun SettingsSheet(vm: LiteRtViewModel) {
     var showToken by remember { mutableStateOf(false) }
     Box(
@@ -1790,7 +1811,38 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
                 maxLines = 5
             )
 
-            SectionLabel("Stress KV policy")
+            SectionLabel("Sampling")
+ SamplingSlider("Temperature", vm.temperature, 0f..2f, "%.2f") { vm.temperature = it }
+ SamplingSlider("Top-P", vm.topP, 0.05f..1f, "%.2f") { vm.topP = it }
+ SamplingSlider("Top-K", vm.topK.toFloat(), 1f..200f, "%.0f") { vm.topK = it.toInt() }
+ Text(
+ "Applied on next Load model (per-conversation sampler).",
+ color = Lr.Faint, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)
+ )
+
+ SectionLabel("Reading mode")
+ Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+ listOf(false to "Off", true to "On").forEach { (on, label) ->
+ val sel = vm.readingMode == on
+ Text(
+ label,
+ color = if (sel) Lr.TealDark else Lr.Text,
+ fontWeight = FontWeight.SemiBold,
+ fontSize = 13.sp,
+ modifier = Modifier
+ .clip(RoundedCornerShape(20.dp))
+ .background(if (sel) Lr.Teal else Lr.Surface2)
+ .clickable { vm.readingMode = on }
+ .padding(horizontal = 16.dp, vertical = 8.dp)
+ )
+ }
+ }
+ Text(
+ "Plain text, larger line spacing, hides stats chips in chat.",
+ color = Lr.Faint, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)
+ )
+
+ SectionLabel("Stress KV policy")
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(true to "Keep KV", false to "Reset each turn").forEach { (keep, label) ->
                     val sel = vm.stressKeepKv == keep
@@ -1951,8 +2003,12 @@ private fun <T> ChipRow(options: List<Pair<String, T>>, selected: String, onPick
 
 /** Minimal markdown: headings, lists, fenced code with copy. */
 @Composable
-private fun MarkdownBubble(text: String, onCopyCode: (String, String) -> Unit) {
-    val blocks = remember(text) { parseMarkdownBlocks(text) }
+private fun MarkdownBubble(text: String, readingMode: Boolean, onCopyCode: (String, String) -> Unit) {
+ if (readingMode) {
+ Text(text, color = Lr.Text, fontSize = 16.sp, lineHeight = 26.sp)
+ return
+ }
+ val blocks = remember(text) { parseMarkdownBlocks(text) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         blocks.forEach { block ->
             when (block) {

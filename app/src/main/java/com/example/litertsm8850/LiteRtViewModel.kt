@@ -103,6 +103,10 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     var stressKeepKv by mutableStateOf(settings.stressKeepKv)
     var longPrefillTokens by mutableIntStateOf(0) // 0=off, 512/1024/1536
     var settingsMaxTokens by mutableIntStateOf(settings.maxTokens)
+ var temperature by mutableFloatStateOf(settings.temperature)
+ var topP by mutableFloatStateOf(settings.topP)
+ var topK by mutableIntStateOf(settings.topK)
+ var readingMode by mutableStateOf(settings.readingMode)
     var showSettings by mutableStateOf(false)
     var showAddHf by mutableStateOf(false)
     var hfRepoInput by mutableStateOf("")
@@ -125,7 +129,7 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     var focusDurationSec by mutableIntStateOf(60)
     var focusRemainingSec by mutableIntStateOf(60)
     var focusRunning by mutableStateOf(false)
-    var focusWaterSounds by mutableStateOf(true)
+    var focusWaterSounds by mutableStateOf(settings.focusWaterSounds)
     var focusMotion by mutableStateOf(true)
     private var focusJob: Job? = null
 
@@ -384,7 +388,10 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
                 putString(IpcKeys.KEY_SYSTEM_INSTRUCTION, system)
                 putBoolean(IpcKeys.KEY_ENABLE_THINKING, thinkingEnabled)
                 putInt(IpcKeys.KEY_THINKING_BUDGET, thinkingBudget)
-            }
+                putFloat(IpcKeys.KEY_TEMPERATURE, temperature)
+                putFloat(IpcKeys.KEY_TOP_P, topP)
+                putInt(IpcKeys.KEY_TOP_K, topK)
+                }
         )
     }
 
@@ -715,6 +722,11 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
         settings.chatModeId = chatModeId
         settings.customSystemPrompt = customSystemPrompt
         settings.stressKeepKv = stressKeepKv
+        settings.temperature = temperature
+        settings.topP = topP
+        settings.topK = topK
+        settings.readingMode = readingMode
+        settings.focusWaterSounds = focusWaterSounds
         settings.hfToken = hfTokenDraft
         repo.setHfToken(hfTokenDraft)
     }

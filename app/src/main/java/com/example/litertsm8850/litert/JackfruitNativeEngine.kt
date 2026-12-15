@@ -36,8 +36,12 @@ class JackfruitNativeEngine : InferenceEngine {
         maxNumTokens: Int,
         systemInstruction: String?,
         enableThinking: Boolean,
-        thinkingTokenBudget: Int
-    ) {
+        thinkingTokenBudget: Int,
+        temperature: Float,
+        topP: Float,
+        topK: Int
+        ) {
+        // M1/M2 native path has no decode loop yet; sampler params are inert until it does.
         ensureNativeLoaded()
         maxTokens = maxNumTokens.coerceIn(contextTokenBounds())
         val file = File(modelPath)

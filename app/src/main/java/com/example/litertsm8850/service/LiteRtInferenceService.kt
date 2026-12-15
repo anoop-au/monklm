@@ -86,6 +86,9 @@ class LiteRtInferenceService : Service() {
                     val system = msg.data.getString(IpcKeys.KEY_SYSTEM_INSTRUCTION)
                     val thinking = msg.data.getBoolean(IpcKeys.KEY_ENABLE_THINKING, false)
                     val thinkBudget = msg.data.getInt(IpcKeys.KEY_THINKING_BUDGET, 512)
+ val temperature = msg.data.getFloat(IpcKeys.KEY_TEMPERATURE, 1.0f)
+ val topP = msg.data.getFloat(IpcKeys.KEY_TOP_P, 0.95f)
+ val topK = msg.data.getInt(IpcKeys.KEY_TOP_K, 40)
                     serviceScope.launch {
                         engineController.loadModel(
                             modelPath = path,
@@ -95,8 +98,11 @@ class LiteRtInferenceService : Service() {
                             engineId = engine,
                             systemInstruction = system,
                             enableThinking = thinking,
-                            thinkingTokenBudget = thinkBudget
-                        )
+                            thinkingTokenBudget = thinkBudget,
+                            temperature = temperature,
+                            topP = topP,
+                            topK = topK
+                            )
                     }
                 }
                 IpcKeys.MSG_RESET_KV -> {

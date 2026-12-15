@@ -73,8 +73,11 @@ class EngineLifecycleController(
         engineId: String? = EngineKind.LITERT,
         systemInstruction: String? = null,
         enableThinking: Boolean = false,
-        thinkingTokenBudget: Int = 512
-    ) = withContext(dispatcher) {
+        thinkingTokenBudget: Int = 512,
+        temperature: Float = 1.0f,
+        topP: Float = 0.95f,
+        topK: Int = 40
+        ) = withContext(dispatcher) {
         mutex.withLock {
             teardownUnlocked()
             engineKind = EngineKind.parse(engineId)
@@ -96,8 +99,11 @@ class EngineLifecycleController(
                         maxNumTokens = configuredMaxTokens,
                         systemInstruction = systemInstruction,
                         enableThinking = enableThinking,
-                        thinkingTokenBudget = thinkingTokenBudget
-                    )
+                        thinkingTokenBudget = thinkingTokenBudget,
+                        temperature = temperature,
+                        topP = topP,
+                        topK = topK
+                        )
                 }
                 engine = candidate
                 resolvedBackendLabel = candidate.resolvedBackendLabel()
