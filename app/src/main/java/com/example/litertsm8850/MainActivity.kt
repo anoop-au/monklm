@@ -49,27 +49,27 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Notes
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.SelfImprovement
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.SelfImprovement
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -229,7 +229,7 @@ private fun LeftRail(vm: LiteRtViewModel) {
         }
         Spacer(Modifier.weight(1f))
         IconButton(onClick = { vm.showSettings = true }) {
-            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Lr.Muted, modifier = Modifier.size(18.dp))
+            Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Lr.Muted, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.height(8.dp))
     }
@@ -291,11 +291,11 @@ private fun RailItem(icon: ImageVector, label: String, selected: Boolean, onClic
 }
 
 private fun tabIcon(t: AppTab): ImageVector = when (t) {
-    AppTab.Chat -> Icons.Default.ChatBubbleOutline
-    AppTab.Focus -> Icons.Default.SelfImprovement
-    AppTab.Note -> Icons.AutoMirrored.Filled.Notes
-    AppTab.Bench -> Icons.Default.BarChart
-    AppTab.Models -> Icons.Default.Storage
+    AppTab.Chat -> Icons.Outlined.ChatBubbleOutline
+    AppTab.Focus -> Icons.Outlined.SelfImprovement
+    AppTab.Note -> Icons.AutoMirrored.Outlined.Notes
+    AppTab.Bench -> Icons.Outlined.BarChart
+    AppTab.Models -> Icons.Outlined.Storage
 }
 
 @Composable
@@ -333,7 +333,7 @@ private fun TopBar(vm: LiteRtViewModel) {
         }
         if (vm.tab == AppTab.Chat || vm.tab == AppTab.Bench || vm.tab == AppTab.Models) {
             IconButton(onClick = { vm.showSettings = true }) {
-                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Lr.Muted, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Lr.Muted, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -347,7 +347,7 @@ private fun ErrorBanner(vm: LiteRtViewModel) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF2A1518))
+            .background(Lr.Danger.copy(alpha = 0.14f))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -361,7 +361,7 @@ private fun ErrorBanner(vm: LiteRtViewModel) {
         )
         Text(
             "Copy",
-            color = Lr.Teal,
+            color = Lr.Accent,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier
@@ -423,13 +423,13 @@ private fun ChatPane(vm: LiteRtViewModel) {
                             Modifier
                                 .widthIn(max = 320.dp)
                                 .clip(RoundedCornerShape(16.dp, 16.dp, 5.dp, 16.dp))
-                                .background(Lr.Teal)
+                                .background(Lr.Accent)
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
                             if (!m.attachmentLabel.isNullOrBlank()) {
                                 Text(
                                     m.attachmentLabel!!,
-                                    color = Lr.TealDark.copy(alpha = 0.75f),
+                                    color = Lr.AccentOn.copy(alpha = 0.75f),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -437,7 +437,7 @@ private fun ChatPane(vm: LiteRtViewModel) {
                             }
                             Text(
                                 m.text,
-                                color = Lr.TealDark,
+                                color = Lr.AccentOn,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -467,7 +467,7 @@ private fun ChatPane(vm: LiteRtViewModel) {
                                 )
                             } else Spacer(Modifier.weight(1f))
                             Icon(
-                                Icons.Default.ContentCopy,
+                                Icons.Outlined.ContentCopy,
                                 contentDescription = "Copy message",
                                 tint = Lr.Muted,
                                 modifier = Modifier
@@ -494,18 +494,18 @@ private fun ChatPane(vm: LiteRtViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 StatChip(
-                    Icons.Default.Bolt,
+                    Icons.Outlined.Bolt,
                     String.format(Locale.US, "%.1f", vm.tokPerSec),
                     "tok/s",
                     Modifier.weight(1f)
                 )
                 StatChip(
-                    Icons.Default.Timer,
+                    Icons.Outlined.Timer,
                     if (vm.ttftMs >= 0) vm.ttftMs.toString() else "—",
                     "ms",
                     Modifier.weight(1f)
                 )
-                StatChip(Icons.Default.Memory, vm.rssMb.toString(), "MB", Modifier.weight(1f))
+                StatChip(Icons.Outlined.Memory, vm.rssMb.toString(), "MB", Modifier.weight(1f))
             }
         }
         ChatComposer(vm)
@@ -526,12 +526,12 @@ private fun ModeSelector(vm: LiteRtViewModel) {
             val sel = vm.chatModeId == mode.id
             Text(
                 mode.label,
-                color = if (sel) Lr.TealDark else Lr.Muted,
+                color = if (sel) Lr.AccentOn else Lr.Muted,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (sel) Lr.Teal else Lr.Surface)
+                    .background(if (sel) Lr.Accent else Lr.Surface)
                     .clickable { vm.setChatMode(mode.id) }
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             )
@@ -581,8 +581,8 @@ private fun ActiveModelCard(vm: LiteRtViewModel) {
                     Spacer(Modifier.width(8.dp))
                     StatusPill(
                         if (vm.modelLoaded) vm.resolvedBackend.ifBlank { "Ready" } else "Off",
-                        if (vm.modelLoaded) Lr.Green else Color(0xFFD6B26A),
-                        if (vm.modelLoaded) Lr.GreenBg else Color(0xFF2A2530)
+                        if (vm.modelLoaded) Lr.Green else Lr.Amber,
+                        if (vm.modelLoaded) Lr.GreenBg else Lr.AmberBg
                     )
                 }
                 Text(
@@ -606,14 +606,14 @@ private fun ActiveModelCard(vm: LiteRtViewModel) {
                 .fillMaxWidth()
                 .height(4.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xFF0B131B))
+                .background(Lr.Surface2)
         ) {
             Box(
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(if (vm.modelLoaded) kvPct.coerceAtLeast(0.02f) else 0.02f)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (vm.modelLoaded) Lr.Teal else Color(0xFF2A3B4B))
+                    .background(if (vm.modelLoaded) Lr.Water else Lr.Line)
             )
         }
         if (downloading != null) {
@@ -622,11 +622,11 @@ private fun ActiveModelCard(vm: LiteRtViewModel) {
                     .padding(top = 10.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF101A23))
+                    .background(Lr.Surface2)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Download, null, tint = Lr.Amber, modifier = Modifier.size(14.dp))
+                Icon(Icons.Outlined.Download, null, tint = Lr.Amber, modifier = Modifier.size(14.dp))
                 Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                     Text(
                         "${downloading.name}  ${(downloading.progress * 100).toInt()}%",
@@ -643,7 +643,7 @@ private fun ActiveModelCard(vm: LiteRtViewModel) {
                             .height(3.dp)
                             .clip(RoundedCornerShape(999.dp)),
                         color = Lr.Amber,
-                        trackColor = Color(0xFF0B131B)
+                        trackColor = Lr.Surface2
                     )
                 }
                 Text(
@@ -679,7 +679,7 @@ private fun ChatComposer(vm: LiteRtViewModel) {
         Modifier
             .fillMaxWidth()
             .background(Lr.Bg)
-            .border(1.dp, Color(0xFF1E2C39))
+            .border(1.dp, Lr.Line)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         if (vm.pendingAttachments.isNotEmpty()) {
@@ -697,13 +697,13 @@ private fun ChatComposer(vm: LiteRtViewModel) {
                     Row(
                         Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0xFF122B2B))
+                            .background(Lr.WaterSoft)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             label,
-                            color = Lr.Teal,
+                            color = Lr.Water,
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -711,7 +711,7 @@ private fun ChatComposer(vm: LiteRtViewModel) {
                         )
                         Spacer(Modifier.width(6.dp))
                         Icon(
-                            Icons.Default.Close,
+                            Icons.Outlined.Close,
                             null,
                             tint = Lr.Muted,
                             modifier = Modifier
@@ -749,12 +749,12 @@ private fun ChatComposer(vm: LiteRtViewModel) {
                 ).forEach { (label, action) ->
                     Text(
                         label,
-                        color = Lr.TealDark,
+                        color = Lr.AccentOn,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(Lr.Teal)
+                            .background(Lr.Accent)
                             .clickable {
                                 action()
                                 showAttachMenu = false
@@ -779,9 +779,9 @@ private fun ChatComposer(vm: LiteRtViewModel) {
                 modifier = Modifier.size(42.dp)
             ) {
                 Icon(
-                    Icons.Default.AttachFile,
+                    Icons.Outlined.AttachFile,
                     contentDescription = "Attach",
-                    tint = if (showAttachMenu || vm.pendingAttachments.isNotEmpty()) Lr.Teal else Color(0xFF9FB0BE)
+                    tint = if (showAttachMenu || vm.pendingAttachments.isNotEmpty()) Lr.Accent else Lr.Muted
                 )
             }
             TextField(
@@ -796,7 +796,7 @@ private fun ChatComposer(vm: LiteRtViewModel) {
                                 "Ask about the document…"
                             else -> "Message"
                         },
-                        color = Color(0xFF64798A)
+                        color = Lr.Faint
                     )
                 },
                 modifier = Modifier
@@ -809,7 +809,7 @@ private fun ChatComposer(vm: LiteRtViewModel) {
                     disabledContainerColor = Lr.Surface,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
-                    cursorColor = Lr.Teal,
+                    cursorColor = Lr.Accent,
                     focusedTextColor = Lr.Text,
                     unfocusedTextColor = Lr.Text
                 ),
@@ -825,7 +825,7 @@ private fun ChatComposer(vm: LiteRtViewModel) {
                         .clickable { vm.cancelGeneration() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Stop", tint = Lr.Danger, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Outlined.Close, contentDescription = "Stop", tint = Lr.Danger, modifier = Modifier.size(20.dp))
                 }
             } else {
                 val canSend = vm.draft.isNotBlank() || vm.pendingAttachments.isNotEmpty()
@@ -833,14 +833,14 @@ private fun ChatComposer(vm: LiteRtViewModel) {
                     Modifier
                         .size(48.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (!canSend) Lr.Teal.copy(alpha = 0.35f) else Lr.Teal)
+                        .background(if (!canSend) Lr.Accent.copy(alpha = 0.35f) else Lr.Accent)
                         .clickable(enabled = canSend) { vm.sendPrompt() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.AutoMirrored.Filled.Send,
+                        Icons.AutoMirrored.Outlined.Send,
                         contentDescription = "Send",
-                        tint = Lr.TealDark,
+                        tint = Lr.AccentOn,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -895,12 +895,12 @@ private fun ChatComposer(vm: LiteRtViewModel) {
                     val selected = vm.benchRepeat == n
                     Text(
                         "${n}×",
-                        color = if (selected) Lr.TealDark else Color(0xFF9FB0BE),
+                        color = if (selected) Lr.AccentOn else Lr.Muted,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) Lr.Teal else Lr.Surface)
+                            .background(if (selected) Lr.Accent else Lr.Surface)
                             .clickable { vm.benchRepeat = n }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     )
@@ -924,14 +924,14 @@ private fun FocusPane(vm: LiteRtViewModel) {
             Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.55f)
-                .background(Brush.verticalGradient(listOf(Color(0xFF0B0716), Lr.Bg)))
+                .background(Brush.verticalGradient(listOf(Lr.BgDeep, Lr.Bg)))
         )
         Box(
             Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 48.dp)
                 .size(120.dp)
-                .background(Brush.radialGradient(listOf(Color(0x28BEB4DC), Color.Transparent)))
+                .background(Brush.radialGradient(listOf(Lr.Water.copy(alpha = 0.16f), Color.Transparent)))
         )
         Column(
             Modifier.fillMaxSize().padding(horizontal = 24.dp),
@@ -997,7 +997,7 @@ private fun FocusPane(vm: LiteRtViewModel) {
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.WaterDrop, null, tint = Lr.Water, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.WaterDrop, null, tint = Lr.Water, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Water sounds", color = Lr.Text, fontSize = 13.sp)
@@ -1112,7 +1112,7 @@ private fun NoteEditor(vm: LiteRtViewModel) {
             Pill("Save", filled = true) { vm.saveActiveNote() }
             Spacer(Modifier.width(6.dp))
             IconButton(onClick = { vm.deleteActiveNote() }) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Lr.Danger, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = Lr.Danger, modifier = Modifier.size(18.dp))
             }
         }
         BasicTextField(
@@ -1289,38 +1289,38 @@ private fun BenchPane(vm: LiteRtViewModel) {
 @Composable
 private fun MetricGrid(compact: Boolean, vm: LiteRtViewModel) {
     val items = listOf(
-        Triple("VmRSS", "${vm.rssMb} MB", "peak ${vm.peakRssMb}") to Icons.Default.Memory,
-        Triple("Native Heap", "${vm.nativeHeapMb} MB", "peak ${vm.peakNativeMb}") to Icons.Default.Storage,
+        Triple("VmRSS", "${vm.rssMb} MB", "peak ${vm.peakRssMb}") to Icons.Outlined.Memory,
+        Triple("Native Heap", "${vm.nativeHeapMb} MB", "peak ${vm.peakNativeMb}") to Icons.Outlined.Storage,
         Triple(
             "Cold Load",
             if (vm.coldLoadMs >= 0) "${vm.coldLoadMs} ms" else "—",
             "Model to ready"
-        ) to Icons.Default.Timer,
+        ) to Icons.Outlined.Timer,
         Triple(
             "TTFT",
             if (vm.ttftMs >= 0) "${vm.ttftMs} ms" else "—",
             if (vm.decodeMs >= 0) "decode ${vm.decodeMs} ms" else "First token"
-        ) to Icons.Default.Bolt,
+        ) to Icons.Outlined.Bolt,
         Triple(
             "Thermal",
             thermalLabel(vm.thermalStatus) + if (vm.throttled) " ⚠" else "",
             if (vm.batteryTempC >= 0) String.format(Locale.US, "%.1f°C batt", vm.batteryTempC) else "PowerManager"
-        ) to Icons.Default.Speed,
+        ) to Icons.Outlined.Speed,
         Triple(
             "Decode",
             String.format(Locale.US, "%.1f", vm.tokPerSec),
             "tok/s (1st→last)"
-        ) to Icons.Default.Bolt,
+        ) to Icons.Outlined.Bolt,
         Triple(
             "Prefill",
             String.format(Locale.US, "%.1f", vm.prefillTokPerSec),
             "tok/s (prompt/ttft)"
-        ) to Icons.Default.Timer,
+        ) to Icons.Outlined.Timer,
         Triple(
             "Tokens",
             "${vm.promptTokens}/${vm.generatedTokens}",
             "prompt / generated"
-        ) to Icons.Default.Memory
+        ) to Icons.Outlined.Memory
     )
     if (compact) {
         items.forEach { (t, icon) ->
@@ -1396,12 +1396,12 @@ private fun ModelsPane(vm: LiteRtViewModel) {
             val allSel = vm.modelCategoryFilter == null
             Text(
                 "All",
-                color = if (allSel) Lr.TealDark else Lr.Muted,
+                color = if (allSel) Lr.AccentOn else Lr.Muted,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (allSel) Lr.Teal else Lr.Surface)
+                    .background(if (allSel) Lr.Accent else Lr.Surface)
                     .clickable { vm.modelCategoryFilter = null }
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             )
@@ -1409,12 +1409,12 @@ private fun ModelsPane(vm: LiteRtViewModel) {
                 val sel = vm.modelCategoryFilter == cat
                 Text(
                     cat.label,
-                    color = if (sel) Lr.TealDark else Lr.Muted,
+                    color = if (sel) Lr.AccentOn else Lr.Muted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (sel) Lr.Teal else Lr.Surface)
+                        .background(if (sel) Lr.Accent else Lr.Surface)
                         .clickable { vm.modelCategoryFilter = cat }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 )
@@ -1425,11 +1425,11 @@ private fun ModelsPane(vm: LiteRtViewModel) {
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF101A23))
+                .background(Lr.Surface2)
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Memory, null, tint = Lr.Teal, modifier = Modifier.size(15.dp))
+            Icon(Icons.Outlined.Memory, null, tint = Lr.Water, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 "Downloads resume via HTTP Range · free RAM ≈ ${vm.availableRamMb()} MB",
@@ -1449,18 +1449,18 @@ private fun ModelsActionBar(vm: LiteRtViewModel) {
         Modifier
             .fillMaxWidth()
             .background(Lr.Bg)
-            .border(1.dp, Color(0xFF1E2C39))
+            .border(1.dp, Lr.Line)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         if (vm.notice.isNotBlank()) {
-            Text(vm.notice, color = Lr.Teal, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+            Text(vm.notice, color = Lr.Water, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, Color(0xFF2A3B4B), RoundedCornerShape(14.dp))
+                    .border(1.dp, Lr.Line, RoundedCornerShape(14.dp))
                     .clickable { pickModel.launch(arrayOf("*/*")) }
                     .padding(vertical = 14.dp),
                 contentAlignment = Alignment.Center
@@ -1471,15 +1471,15 @@ private fun ModelsActionBar(vm: LiteRtViewModel) {
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Lr.Teal)
+                    .background(Lr.Accent)
                     .clickable { vm.showAddHf = true }
                     .padding(vertical = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Add, null, tint = Lr.TealDark, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.Add, null, tint = Lr.AccentOn, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Add from HF", color = Lr.TealDark, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Add from HF", color = Lr.AccentOn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1491,14 +1491,14 @@ private fun ModelCard(vm: LiteRtViewModel, m: ModelCardState) {
     val statusColor = when (m.mode) {
         ModelMode.Loaded -> Lr.Green
         ModelMode.Downloading -> Lr.Amber
-        ModelMode.Ready -> Lr.Teal
-        ModelMode.Needs -> Color(0xFFD6B26A)
+        ModelMode.Ready -> Lr.Water
+        ModelMode.Needs -> Lr.Amber
     }
     val statusBg = when (m.mode) {
         ModelMode.Loaded -> Lr.GreenBg
         ModelMode.Downloading -> Lr.AmberBg
-        ModelMode.Ready -> Color(0xFF122B2B)
-        ModelMode.Needs -> Color(0xFF252228)
+        ModelMode.Ready -> Lr.WaterSoft
+        ModelMode.Needs -> Lr.AmberBg
     }
     val action = when (m.mode) {
         ModelMode.Loaded -> "Unload"
@@ -1584,7 +1584,7 @@ private fun ModelCard(vm: LiteRtViewModel, m: ModelCardState) {
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFF0B131B))
+                    .background(Lr.Surface2)
             ) {
                 Box(
                     Modifier
@@ -1597,7 +1597,7 @@ private fun ModelCard(vm: LiteRtViewModel, m: ModelCardState) {
         }
         if (m.mode == ModelMode.Needs) {
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Storage, null, tint = Lr.Muted, modifier = Modifier.size(13.dp))
+                Icon(Icons.Outlined.Storage, null, tint = Lr.Muted, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     "Requires ${vm.formatSize(m.approximateBytes)} free space",
@@ -1675,7 +1675,7 @@ private fun SamplingSlider(label: String, value: Float, range: ClosedFloatingPoi
  Column(Modifier.padding(top = 10.dp)) {
  Row(verticalAlignment = Alignment.CenterVertically) {
  Text(label, color = Lr.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
- Text(String.format(fmt, value), color = Lr.Teal, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+ Text(String.format(fmt, value), color = Lr.Water, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
  }
  Slider(
  value = value.coerceIn(range.start, range.endInclusive),
@@ -1691,7 +1691,7 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0xCC05080C))
+            .background(Lr.BgDeep.copy(alpha = 0.80f))
             .clickable { vm.showSettings = false; vm.persistSettings() }
     ) {
         Column(
@@ -1708,14 +1708,14 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Settings", color = Lr.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 IconButton(onClick = { vm.persistSettings(); vm.showSettings = false }) {
-                    Icon(Icons.Default.Close, null, tint = Lr.Muted)
+                    Icon(Icons.Outlined.Close, null, tint = Lr.Muted)
                 }
             }
 
             if (vm.settings.usingPlainFallback) {
  Text(
  "Encrypted settings unavailable (Keystore error). The Hugging Face token is being stored in plain app-private storage.",
- color = Color(0xFFFFB74D), fontSize = 12.sp, lineHeight = 16.sp,
+ color = Lr.Amber, fontSize = 12.sp, lineHeight = 16.sp,
  modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
  )
  }
@@ -1744,12 +1744,12 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
                     val sel = vm.thinkingEnabled == on
                     Text(
                         label,
-                        color = if (sel) Lr.TealDark else Lr.Text,
+                        color = if (sel) Lr.AccentOn else Lr.Text,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (sel) Lr.Teal else Color(0xFF1E2D3B))
+                            .background(if (sel) Lr.Accent else Lr.Surface2)
                             .clickable { vm.thinkingEnabled = on }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     )
@@ -1767,15 +1767,15 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
             TextField(
                 value = vm.hfTokenDraft,
                 onValueChange = { vm.hfTokenDraft = it },
-                placeholder = { Text("hf_…", color = Color(0xFF64798A)) },
+                placeholder = { Text("hf_…", color = Lr.Faint) },
                 visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color(0xFF0B131B),
-                    unfocusedContainerColor = Color(0xFF0B131B),
+                    focusedContainerColor = Lr.Surface2,
+                    unfocusedContainerColor = Lr.Surface2,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
-                    cursorColor = Lr.Teal,
+                    cursorColor = Lr.Accent,
                     focusedTextColor = Lr.Text,
                     unfocusedTextColor = Lr.Text
                 ),
@@ -1790,21 +1790,21 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
                 Pill(if (showToken) "Hide" else "Show", outlined = true) { showToken = !showToken }
             }
             if (vm.hfTokenStatus.isNotBlank()) {
-                Text(vm.hfTokenStatus, color = Lr.Teal, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                Text(vm.hfTokenStatus, color = Lr.Water, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             }
 
             SectionLabel("Custom system prompt")
             TextField(
                 value = vm.customSystemPrompt,
                 onValueChange = { vm.customSystemPrompt = it },
-                placeholder = { Text("Used when Chat mode = Custom", color = Color(0xFF64798A)) },
+                placeholder = { Text("Used when Chat mode = Custom", color = Lr.Faint) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp).clip(RoundedCornerShape(12.dp)),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color(0xFF0B131B),
-                    unfocusedContainerColor = Color(0xFF0B131B),
+                    focusedContainerColor = Lr.Surface2,
+                    unfocusedContainerColor = Lr.Surface2,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
-                    cursorColor = Lr.Teal,
+                    cursorColor = Lr.Accent,
                     focusedTextColor = Lr.Text,
                     unfocusedTextColor = Lr.Text
                 ),
@@ -1826,12 +1826,12 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
  val sel = vm.readingMode == on
  Text(
  label,
- color = if (sel) Lr.TealDark else Lr.Text,
+ color = if (sel) Lr.AccentOn else Lr.Text,
  fontWeight = FontWeight.SemiBold,
  fontSize = 13.sp,
  modifier = Modifier
  .clip(RoundedCornerShape(20.dp))
- .background(if (sel) Lr.Teal else Lr.Surface2)
+ .background(if (sel) Lr.Accent else Lr.Surface2)
  .clickable { vm.readingMode = on }
  .padding(horizontal = 16.dp, vertical = 8.dp)
  )
@@ -1848,12 +1848,12 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
                     val sel = vm.stressKeepKv == keep
                     Text(
                         label,
-                        color = if (sel) Lr.TealDark else Lr.Text,
+                        color = if (sel) Lr.AccentOn else Lr.Text,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (sel) Lr.Teal else Color(0xFF1E2D3B))
+                            .background(if (sel) Lr.Accent else Lr.Surface2)
                             .clickable { vm.stressKeepKv = keep }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     )
@@ -1886,7 +1886,7 @@ private fun AddHfDialog(vm: LiteRtViewModel) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0xCC05080C))
+            .background(Lr.BgDeep.copy(alpha = 0.80f))
             .clickable { vm.showAddHf = false }
     ) {
         Column(
@@ -1902,7 +1902,7 @@ private fun AddHfDialog(vm: LiteRtViewModel) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Add Hugging Face model", color = Lr.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 IconButton(onClick = { vm.showAddHf = false }) {
-                    Icon(Icons.Default.Close, null, tint = Lr.Muted)
+                    Icon(Icons.Outlined.Close, null, tint = Lr.Muted)
                 }
             }
             Text(
@@ -1913,17 +1913,17 @@ private fun AddHfDialog(vm: LiteRtViewModel) {
             TextField(
                 value = vm.hfRepoInput,
                 onValueChange = { vm.hfRepoInput = it },
-                placeholder = { Text("litert-community/medgemma-2-e4b-it-litert-lm", color = Color(0xFF64798A)) },
+                placeholder = { Text("litert-community/medgemma-2-e4b-it-litert-lm", color = Lr.Faint) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp)
                     .clip(RoundedCornerShape(12.dp)),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color(0xFF0B131B),
-                    unfocusedContainerColor = Color(0xFF0B131B),
+                    focusedContainerColor = Lr.Surface2,
+                    unfocusedContainerColor = Lr.Surface2,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
-                    cursorColor = Lr.Teal,
+                    cursorColor = Lr.Accent,
                     focusedTextColor = Lr.Text,
                     unfocusedTextColor = Lr.Text
                 ),
@@ -1953,7 +1953,7 @@ private fun AddHfDialog(vm: LiteRtViewModel) {
                         .fillMaxWidth()
                         .padding(top = 8.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF0B131B))
+                        .background(Lr.Surface2)
                         .clickable { vm.downloadCustom(f.url, f.path.substringAfterLast('/'), f.size) }
                         .padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -1964,7 +1964,7 @@ private fun AddHfDialog(vm: LiteRtViewModel) {
                             Text(formatBytesShort(f.size), color = Lr.Muted, fontSize = 11.sp)
                         }
                     }
-                    Text("Get", color = Lr.Teal, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text("Get", color = Lr.Accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 }
             }
         }
@@ -1988,12 +1988,12 @@ private fun <T> ChipRow(options: List<Pair<String, T>>, selected: String, onPick
             val sel = label == selected
             Text(
                 label,
-                color = if (sel) Lr.TealDark else Lr.Text,
+                color = if (sel) Lr.AccentOn else Lr.Text,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (sel) Lr.Teal else Color(0xFF1E2D3B))
+                    .background(if (sel) Lr.Accent else Lr.Surface2)
                     .clickable { onPick(value) }
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             )
@@ -2017,15 +2017,15 @@ private fun MarkdownBubble(text: String, readingMode: Boolean, onCopyCode: (Stri
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF0B131B))
+                            .background(Lr.Surface2)
                             .padding(10.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(block.lang.ifBlank { "code" }, color = Lr.Faint, fontSize = 10.sp)
                             Icon(
-                                Icons.Default.ContentCopy,
+                                Icons.Outlined.ContentCopy,
                                 null,
-                                tint = Lr.Teal,
+                                tint = Lr.Accent,
                                 modifier = Modifier
                                     .size(14.dp)
                                     .clickable { onCopyCode("code", block.code) }
@@ -2034,7 +2034,7 @@ private fun MarkdownBubble(text: String, readingMode: Boolean, onCopyCode: (Stri
                         SelectionContainer {
                             Text(
                                 block.code,
-                                color = Color(0xFFEAF1F4),
+                                color = Lr.Text,
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
                                 modifier = Modifier.padding(top = 6.dp)
@@ -2048,8 +2048,8 @@ private fun MarkdownBubble(text: String, readingMode: Boolean, onCopyCode: (Stri
                     fontWeight = FontWeight.Bold,
                     fontSize = (18 - block.level).coerceAtLeast(14).sp
                 )
-                is MdBlock.Bullet -> Text("• ${block.text}", color = Color(0xFFEAF1F4), fontSize = 14.sp, lineHeight = 21.sp)
-                is MdBlock.Paragraph -> Text(block.text, color = Color(0xFFEAF1F4), fontSize = 14.sp, lineHeight = 21.sp)
+                is MdBlock.Bullet -> Text("• ${block.text}", color = Lr.Text, fontSize = 14.sp, lineHeight = 21.sp)
+                is MdBlock.Paragraph -> Text(block.text, color = Lr.Text, fontSize = 14.sp, lineHeight = 21.sp)
             }
         }
     }
@@ -2124,7 +2124,7 @@ private fun Metric(label: String, value: String, sub: String, icon: ImageVector,
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, color = Lr.Muted, fontSize = 12.sp)
-            Icon(icon, null, tint = Lr.Teal, modifier = Modifier.size(16.dp))
+            Icon(icon, null, tint = Lr.Water, modifier = Modifier.size(16.dp))
         }
         Text(
             value,
@@ -2147,7 +2147,7 @@ private fun StatChip(icon: ImageVector, value: String, unit: String, modifier: M
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = Lr.Teal, modifier = Modifier.size(14.dp))
+        Icon(icon, null, tint = Lr.Water, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(6.dp))
         Text(value, color = Lr.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
         Spacer(Modifier.width(4.dp))
@@ -2157,7 +2157,7 @@ private fun StatChip(icon: ImageVector, value: String, unit: String, modifier: M
 
 @Composable
 private fun Sparkline(samples: List<Float>, modifier: Modifier) {
-    val teal = Lr.Teal
+    val teal = Lr.Water
     Canvas(modifier) {
         if (samples.isEmpty()) return@Canvas
         if (samples.size == 1) {
@@ -2218,11 +2218,11 @@ private fun Pill(
     onClick: () -> Unit
 ) {
     val bg = when {
-        filled -> Lr.Teal
+        filled -> Lr.Accent
         outlined -> Color.Transparent
-        else -> Color(0xFF1E2D3B)
+        else -> Lr.Surface2
     }
-    val fg = if (filled) Lr.TealDark else Lr.Text
+    val fg = if (filled) Lr.AccentOn else Lr.Text
     Text(
         label,
         color = fg,
@@ -2230,7 +2230,7 @@ private fun Pill(
         fontWeight = FontWeight.SemiBold,
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
-            .then(if (outlined) Modifier.border(1.dp, Color(0xFF2A3B4B), RoundedCornerShape(999.dp)) else Modifier)
+            .then(if (outlined) Modifier.border(1.dp, Lr.Line, RoundedCornerShape(999.dp)) else Modifier)
             .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
@@ -2241,7 +2241,7 @@ private fun Pill(
 private fun Tiny(label: String, danger: Boolean = false, onClick: () -> Unit) {
     Text(
         label,
-        color = if (danger) Lr.Danger else Color(0xFFA9BCCB),
+        color = if (danger) Lr.Danger else Lr.Muted,
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
