@@ -1653,7 +1653,17 @@ private fun NoteEditor(vm: LiteRtViewModel) {
         ) {
             Pill("Back", outlined = true) { vm.closeNote() }
             Spacer(Modifier.weight(1f))
-            Pill("Save", filled = true) { vm.saveActiveNote() }
+            if (vm.noteSavedAtMs > 0L) {
+                Text(
+                    "Saved • ${formatNoteTime(vm.noteSavedAtMs)}",
+                    color = Lr.Green,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Pill("Save", filled = true) { vm.saveActiveNote(confirm = true) }
             Spacer(Modifier.width(6.dp))
             IconButton(onClick = { vm.deleteActiveNote() }) {
                 Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = Lr.Danger, modifier = Modifier.size(18.dp))

@@ -176,6 +176,8 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     var activeNoteId by mutableStateOf<String?>(null)
     var noteTitleDraft by mutableStateOf("")
     var noteBodyDraft by mutableStateOf("")
+    /** Wall-clock of the last explicit Save tap. 0 hides the editor confirmation. */
+    var noteSavedAtMs by mutableLongStateOf(0L)
     private val notesStore: NotesStore = appCtx.notesStore
 
     val messages = mutableStateListOf<ChatMsg>()
@@ -367,11 +369,13 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     activeNoteId = n.id
     noteTitleDraft = n.title
     noteBodyDraft = n.body
+    noteSavedAtMs = 0L
     notes = notesStore.list()
     }
     }
 
     fun openNote(id: String) {
+    noteSavedAtMs = 0L
     viewModelScope.launch {
     val n = notesStore.get(id) ?: return@launch
     activeNoteId = n.id
@@ -380,16 +384,27 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     }
     }
 
-    fun saveActiveNote() {
+    fun saveActiveNote(confirm: Boolean = false) {
     val id = activeNoteId ?: return
     val body = noteBodyDraft
     val title = noteTitleDraft.ifBlank {
     body.lineSequence().firstOrNull()?.take(48)?.ifBlank { null } ?: "Untitled"
     }
     noteTitleDraft = title
+    if (confirm) noteSavedAtMs = System.currentTimeMillis()
     viewModelScope.launch {
-    notesStore.save(NoteItem(id, title, body, System.currentTimeMillis()))
+    try {
+    val saved = notesStore.save(NoteItem(id, title, body, System.currentTimeMillis()))
     notes = notesStore.list()
+    if (confirm) noteSavedAtMs = saved.updatedAtMs
+    } catch (ce: kotlinx.coroutines.CancellationException) {
+    throw ce
+    } catch (t: Exception) {
+    if (confirm) {
+    noteSavedAtMs = 0L
+    dismissibleError = "Note save failed: ${t.message ?: "unknown error"}"
+    }
+    }
     }
     }
 
@@ -398,6 +413,7 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     activeNoteId = null
     noteTitleDraft = ""
     noteBodyDraft = ""
+    noteSavedAtMs = 0L
     viewModelScope.launch {
     notesStore.delete(id)
     notes = notesStore.list()
@@ -409,6 +425,7 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     activeNoteId = null
     noteTitleDraft = ""
     noteBodyDraft = ""
+    noteSavedAtMs = 0L
     }
 
     fun loadModel(path: String = activeModelPath) {
