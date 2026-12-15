@@ -90,7 +90,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.core.view.WindowCompat
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -113,6 +113,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.geometry.Offset
@@ -207,8 +208,14 @@ class MainActivity : ComponentActivity() {
 private fun MonkRoot(vm: LiteRtViewModel) {
     val view = LocalView.current
     val windowBg = Lr.Bg
+    val lightBars = Lr.theme == AuraTheme.LUMINOUS
     SideEffect {
-        (view.context as? Activity)?.window?.decorView?.setBackgroundColor(windowBg.toArgb())
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        window.decorView.setBackgroundColor(windowBg.toArgb())
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = lightBars
+            isAppearanceLightNavigationBars = lightBars
+        }
     }
     BoxWithConstraints(
         Modifier
@@ -424,13 +431,10 @@ if (vm.tab == AppTab.Chat && vm.chatOpen) {
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Text("MonkLM", color = Lr.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, letterSpacing = 0.4.sp)
-                    Text(
-                        vm.backendNote ?: "local · private · calm",
-                        color = Lr.Faint,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Text("local · private · calm", color = Lr.Faint, fontSize = 11.sp, maxLines = 1)
+                    vm.backendNote?.let { note ->
+                        Text(note, color = Lr.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
@@ -439,10 +443,8 @@ if (vm.tab == AppTab.Chat && vm.chatOpen) {
             Spacer(Modifier.width(6.dp))
             StatusPill(text = vm.displayBackend(), fg = Lr.Muted, bg = Lr.Surface)
         }
-        if (vm.tab == AppTab.Chat || vm.tab == AppTab.Bench || vm.tab == AppTab.Models) {
-            IconButton(onClick = { vm.showSettings = true }) {
-                Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Lr.Muted, modifier = Modifier.size(18.dp))
-            }
+        IconButton(onClick = { vm.showSettings = true }) {
+            Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Lr.Muted, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -533,6 +535,7 @@ private fun HomePane(vm: LiteRtViewModel) {
    Column(
     Modifier
      .fillMaxWidth()
+     .shadow(6.dp, RoundedCornerShape(22.dp))
      .clip(RoundedCornerShape(22.dp))
      .background(Brush.radialGradient(listOf(Lr.Aura, Lr.AuraWarm, Lr.Bg)))
      .border(1.dp, Lr.Line, RoundedCornerShape(22.dp))
@@ -568,10 +571,15 @@ private fun HomePane(vm: LiteRtViewModel) {
     }
    }
    Spacer(Modifier.height(12.dp))
-   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    EngineStatusPill(vm)
-    StatusPill(vm.displayBackend(), Lr.Muted, Lr.Surface)
+   val homeCaption = HomeStatus.caption(vm.enginePhase, vm.displayBackend(), vm.modelLoaded)
+   val homePhase = vm.enginePhase
+   val (homeFg, homeBg) = when (homePhase) {
+    is EnginePhase.Initializing -> Lr.Amber to Lr.AmberBg
+    is EnginePhase.Ready -> Lr.Green to Lr.GreenBg
+    is EnginePhase.Error -> Lr.Danger to Lr.Danger.copy(alpha = 0.16f)
+    else -> Lr.Accent to Lr.Surface
    }
+   StatusPill(homeCaption, homeFg, homeBg, pulse = homePhase is EnginePhase.Initializing)
    Spacer(Modifier.height(14.dp))
    ActiveModelCard(vm)
    Spacer(Modifier.height(12.dp))
@@ -1340,7 +1348,7 @@ private fun CoverGlance(vm: LiteRtViewModel) {
                         on = vm.focusRunning
                     ) { vm.toggleFocus() }
                     CoverControl(
-                        icon = Icons.Outlined.WaterDrop,
+                        icon = Icons.Outlined.MusicNote,
                         label = if (vm.focusWaterSounds) "Ambient on" else "Ambient off",
                         tint = if (vm.focusWaterSounds) Lr.Water else Lr.Faint,
                         on = vm.focusWaterSounds
@@ -1538,6 +1546,7 @@ private fun FocusPane(vm: LiteRtViewModel) {
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .shadow(4.dp, RoundedCornerShape(18.dp))
                     .clip(RoundedCornerShape(18.dp))
                     .background(Lr.Surface)
                     .border(1.dp, Lr.Line, RoundedCornerShape(18.dp))
@@ -1665,6 +1674,7 @@ private fun NoteList(vm: LiteRtViewModel) {
         Column(
             Modifier
                 .fillMaxWidth()
+                .shadow(6.dp, RoundedCornerShape(20.dp))
                 .clip(RoundedCornerShape(20.dp))
                 .background(Brush.linearGradient(listOf(Lr.Aura, Lr.AuraWarm)))
                 .border(1.dp, Lr.Line, RoundedCornerShape(20.dp))
@@ -1773,14 +1783,14 @@ private fun NoteList(vm: LiteRtViewModel) {
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Pill("New note", filled = true) { vm.newNote() }
             Text("Summarise", color = Lr.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { vm.askNote("Summarise") })
             Text("Clarify", color = Lr.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { vm.askNote("Clarify") })
-            Text("Steps", color = Lr.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { vm.askNote("Steps") })
+            Text("Turn into steps", color = Lr.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { vm.askNote("Steps") })
         }
     }
 }

@@ -57,3 +57,16 @@ object LoadMessages {
     fun fallbackNote(failed: String, resolved: String): String =
         "$failed unsupported for this bundle — loaded on $resolved"
 }
+
+/** Chat-home telemetry line. Engineering pills (idle/loading/loaded/error) stay elsewhere. */
+object HomeStatus {
+    fun caption(phase: EnginePhase, backend: String, modelLoaded: Boolean): String {
+        val wire = backend.ifBlank { "GPU" }
+        return when (phase) {
+            is EnginePhase.Initializing -> "• Loading"
+            is EnginePhase.Ready -> "• Ready on device · ${phase.backend.ifBlank { wire }}"
+            is EnginePhase.Error -> "• Error"
+            EnginePhase.Unloaded -> if (modelLoaded) "• Ready on device · $wire" else "• $wire"
+        }
+    }
+}

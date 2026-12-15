@@ -23,4 +23,16 @@ class LoadMessagesTest {
         assertThat(LoadTiming.uiWatchdogMs("NPU")).isEqualTo(65_000L)
         assertThat(LoadTiming.uiWatchdogMs("AUTO")).isEqualTo(65_000L)
     }
+
+    @Test
+    fun homeStatusKeepsReadyLoadingAndBackend() {
+        assertThat(HomeStatus.caption(EnginePhase.Initializing("m", "NPU", "Mapping"), "NPU", false))
+            .isEqualTo("• Loading")
+        assertThat(HomeStatus.caption(EnginePhase.Ready("m", "GPU", 12L), "NPU", true))
+            .isEqualTo("• Ready on device · GPU")
+        assertThat(HomeStatus.caption(EnginePhase.Unloaded, "CPU", false))
+            .isEqualTo("• CPU")
+        assertThat(HomeStatus.caption(EnginePhase.Error("m", "boom"), "NPU", false))
+            .isEqualTo("• Error")
+    }
 }

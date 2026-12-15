@@ -6,9 +6,9 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 enum class FocusSoundscape(val id: String, val label: String) {
-    BOWL("bowl", "Tibetan bowl"),
+    BOWL("bowl", "Singing bowl"),
     BROWN("brown", "Warm wind"),
-    BINAURAL("alpha", "Alpha clarity"),
+    BINAURAL("alpha", "Alpha 10 Hz"),
     FOREST("forest", "Forest dawn");
 
     companion object {
@@ -19,6 +19,9 @@ enum class FocusSoundscape(val id: String, val label: String) {
 /**
  * Continuous stereo renderer. Phase is never reset, so a long stream has no loop seam.
  * Output is in -1..1 before the player applies the fade gain.
+ *
+ * Themes: Tibetan singing bowl (136.1 + fifth + octave, 8 s swell), brown wind
+ * under 180 Hz, 10 Hz binaural (200/210) on a pink bed, forest droplets on C pentatonic.
  */
 class FocusSynth(
     private val sampleRate: Int = 22_050,
@@ -27,10 +30,13 @@ class FocusSynth(
     private var index = 0L
     private var brown = 0.0
     private var lowpass = 0.0
+    private var lowpass2 = 0.0
+    private var pink = 0.0
     private var warmth = 0.0
     private var nextDrop = sampleRate.toLong() * 7
     private var dropFreq = 523.25
     private var dropAmp = 0.0
+    private var dropAge = 0
     private val rng = Random(seed)
 
     fun render(out: FloatArray, theme: FocusSoundscape) {
@@ -66,19 +72,22 @@ class FocusSynth(
 
     private fun brownWind(t: Double): Pair<Double, Double> {
         val white = rng.nextDouble() * 2.0 - 1.0
-        brown = (brown + white * 0.018) * 0.997
-        lowpass += lpfAlpha(180.0) * (brown - lowpass)
-        val breeze = 0.58 + 0.42 * sin(2.0 * PI * t / 12.0)
-        val s = (lowpass * 3.4 * breeze).coerceIn(-0.7, 0.7)
-        return s to s
+        brown = (brown + white * 0.02) * 0.996
+        val a = lpfAlpha(150.0)
+        lowpass += a * (brown - lowpass)
+        lowpass2 += a * (lowpass - lowpass2)
+        val breeze = 0.55 + 0.45 * sin(2.0 * PI * t / 12.0)
+        val s = (lowpass2 * 4.2 * breeze).coerceIn(-0.55, 0.55)
+        return s to s * 0.96
     }
 
     private fun binaural(t: Double): Pair<Double, Double> {
         val white = rng.nextDouble() * 2.0 - 1.0
-        warmth += lpfAlpha(400.0) * (white * 0.15 - warmth)
-        val bed = warmth * 0.12
-        val left = sin(2.0 * PI * 200.0 * t) * 0.20 + bed
-        val right = sin(2.0 * PI * 210.0 * t) * 0.20 + bed
+        pink = 0.985 * pink + 0.015 * white
+        warmth += lpfAlpha(180.0) * (pink - warmth)
+        val bed = warmth * 0.06
+        val left = sin(2.0 * PI * 200.0 * t) * 0.18 + bed
+        val right = sin(2.0 * PI * 210.0 * t) * 0.18 + bed
         return left to right
     }
 
@@ -86,20 +95,25 @@ class FocusSynth(
         val white = rng.nextDouble() * 2.0 - 1.0
         brown = (brown + white * 0.01) * 0.998
         lowpass += lpfAlpha(140.0) * (brown - lowpass)
-        val floor = lowpass * 1.1
-        if (index >= nextDrop && dropAmp < 0.01) {
+        val floor = lowpass * 0.85
+        if (index >= nextDrop && dropAmp < 0.004) {
             dropFreq = PENTATONIC[rng.nextInt(PENTATONIC.size)]
-            dropAmp = 0.28
+            dropAmp = 0.22
+            dropAge = 0
             nextDrop = index + sampleRate.toLong() * (6 + rng.nextInt(9))
         }
         val droplet = if (dropAmp > 0.001) {
-            dropAmp *= 0.9992
-            sin(2.0 * PI * dropFreq * t) * dropAmp
+            dropAge++
+            val attack = (dropAge / (sampleRate * 0.018)).coerceAtMost(1.0)
+            val body = sin(2.0 * PI * dropFreq * t)
+            val overtone = 0.22 * sin(2.0 * PI * dropFreq * 2.0 * t)
+            dropAmp *= exp(-1.0 / (sampleRate * 1.15))
+            (body + overtone) * dropAmp * attack
         } else {
             0.0
         }
-        val s = (floor + droplet).coerceIn(-0.8, 0.8)
-        return s to s * 0.92
+        val s = (floor + droplet).coerceIn(-0.7, 0.7)
+        return s to s * 0.9
     }
 
     private fun lpfAlpha(cutoffHz: Double): Double {
