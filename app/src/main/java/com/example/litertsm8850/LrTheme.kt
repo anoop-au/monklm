@@ -126,7 +126,7 @@ object Lr {
     val Aura: Color get() = p.aura
     val AuraWarm: Color get() = p.auraWarm
     val CardRadius = 18.dp
-    val RailWidth = 58.dp
+    val RailWidth = 132.dp
 
     val Teal get() = Accent
     val TealDark get() = AccentOn
@@ -147,10 +147,9 @@ enum class UiBackend(val wire: String) {
     CPU("CPU")
 }
 
-/** Dual-engine selector — wire values match EngineKind / KEY_ENGINE. */
+/** Engine wire. Always LiteRT-LM; Jackfruit C is not offered. */
 enum class UiEngine(val wire: String, val label: String) {
-    LITERT("LITERT", "LiteRT-LM"),
-    JACKFRUIT_C("JACKFRUIT_C", "Jackfruit C")
+ LITERT("LITERT", "LiteRT-LM")
 }
 
 enum class MsgRole { User, Assistant }

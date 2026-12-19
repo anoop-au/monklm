@@ -49,9 +49,21 @@ class DeviceCapabilityTest {
     }
 
     @Test
-    fun optimalWhenHeadroomExceedsTwoPointFiveGig() {
-        val roomy = DeviceProfile(16_000_000_000L, 12_000_000_000L, 40_000_000_000L)
-        assertThat(DeviceCapability.fit(roomy, 1_000_000_000L, 2048)).isEqualTo(ModelFit.Optimal)
+    fun optimalWhenHeadroomExceedsOneGig() {
+    val roomy = DeviceProfile(16_000_000_000L, 12_000_000_000L, 40_000_000_000L)
+    assertThat(DeviceCapability.fit(roomy, 1_000_000_000L, 2048)).isEqualTo(ModelFit.Optimal)
+    assertThat(DeviceCapability.recommended(roomy, 1_000_000_000L, 2048)).isTrue()
+    }
+
+    @Test
+    fun freeRamNotTotalRamDecidesTheRecommendation() {
+    // 12 GB phone, only ~2.1 GB free — the state in the screenshot. A ~750 MB
+    // model still has spare room; a 2 GB+ model does not, even though both fit
+    // the device. The old 128 KB/token KV floor marked both Tight.
+    val phone = DeviceProfile(12_000_000_000L, 2_175L * 1024L * 1024L, 40_000_000_000L)
+    assertThat(DeviceCapability.fit(phone, 750_000_000L, 2048)).isEqualTo(ModelFit.Optimal)
+    assertThat(DeviceCapability.fit(phone, 2_340_870_772L, 4096)).isEqualTo(ModelFit.Tight)
+    assertThat(DeviceCapability.recommended(phone, 2_340_870_772L, 4096)).isFalse()
     }
 
     @Test

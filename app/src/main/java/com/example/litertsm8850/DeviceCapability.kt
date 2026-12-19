@@ -4,13 +4,21 @@ import java.util.Locale
 
 /**
  * Pure RAM / storage gates for the Models catalog and download preflight.
- * Peak resident estimate is fileSize * 1.35 plus a KV overhead, then 1.5 GB OS headroom.
+ *
+ * Peak resident estimate is fileSize * 1.35 plus a KV overhead, then 1.5 GB OS
+ * headroom. KV is ~1 KB/token: int4/int8 weights at the context lengths this
+ * catalog actually requests (2k–8k). The old 128 KB/token floor pinned every
+ * model at a 512 MB KV bill, so a 12 GB phone with a couple of GB free marked
+ * the whole catalog Tight. Fit is judged against free RAM, not total RAM —
+ * a model that fits the device but not what is free right now is Tight, and
+ * only models with real spare room are Recommended.
  */
 object DeviceCapability {
-    const val OS_HEADROOM_BYTES = 1_610_612_736L // 1.5 GiB
-    const val OPTIMAL_HEADROOM_BYTES = 2_684_354_560L // 2.5 GiB
-    const val MIN_KV_BYTES = 536_870_912L // 512 MiB
-    private const val BYTES_PER_TOKEN = 128L * 1024L
+ const val OS_HEADROOM_BYTES = 1_610_612_736L // 1.5 GiB
+ /** Spare free RAM above peak before a model is worth recommending. */
+ const val RECOMMEND_HEADROOM_BYTES = 1_073_741_824L // 1 GiB
+ const val MIN_KV_BYTES = 8L * 1024L * 1024L // 8 MiB
+ private const val BYTES_PER_TOKEN = 1024L
 
     fun kvCacheOverheadBytes(maxTokens: Int): Long {
         val tokens = maxTokens.coerceIn(512, 32_768)
@@ -29,12 +37,20 @@ object DeviceCapability {
         (fileSizeBytes.coerceAtLeast(0L) * 115L) / 100L
 
     fun fit(profile: DeviceProfile, fileSizeBytes: Long, maxTokens: Int): ModelFit {
-        if (profile.totalRamBytes <= 0L) return ModelFit.Tight
-        val peak = estimatedPeakRamBytes(fileSizeBytes, maxTokens)
-        if (profile.totalRamBytes < peak + OS_HEADROOM_BYTES) return ModelFit.ExceedsRam
-        val headroom = profile.availRamBytes - peak
-        return if (headroom > OPTIMAL_HEADROOM_BYTES) ModelFit.Optimal else ModelFit.Tight
+    if (profile.totalRamBytes <= 0L) return ModelFit.Tight
+    val peak = estimatedPeakRamBytes(fileSizeBytes, maxTokens)
+    if (profile.totalRamBytes < peak + OS_HEADROOM_BYTES) return ModelFit.ExceedsRam
+    val headroom = profile.availRamBytes - peak
+    return if (headroom >= RECOMMEND_HEADROOM_BYTES) ModelFit.Optimal else ModelFit.Tight
     }
+
+    /**
+    * Models worth surfacing as a short list: fits the device, and still leaves
+    * [RECOMMEND_HEADROOM_BYTES] of free RAM after the estimated peak. Everything
+    * else stays in the catalog without a recommendation.
+    */
+    fun recommended(profile: DeviceProfile, fileSizeBytes: Long, maxTokens: Int): Boolean =
+    fit(profile, fileSizeBytes, maxTokens) == ModelFit.Optimal
 
     /** True only when total RAM is below the bar but within 20% of it. */
     fun downloadAnywayAllowed(totalRamBytes: Long, requiredRamBytes: Long): Boolean {
@@ -83,9 +99,11 @@ data class DeviceProfile(
 )
 
 enum class ModelFit(val label: String) {
-    Optimal("Optimal Fit"),
-    Tight("Tight Fit"),
-    ExceedsRam("Exceeds RAM")
+ /** Clears the bar with spare free RAM. The only band shown as Recommended. */
+ Optimal("Recommended"),
+ /** Fits, but free RAM is thin. Not a recommendation. */
+ Tight("Tight Fit"),
+ ExceedsRam("Exceeds RAM")
 }
 
 sealed class DownloadGate {

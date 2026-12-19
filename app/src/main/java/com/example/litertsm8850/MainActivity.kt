@@ -45,18 +45,24 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -133,6 +139,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -221,8 +228,11 @@ private fun MonkRoot(vm: LiteRtViewModel) {
         Modifier
             .fillMaxSize()
             .background(Lr.Bg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(
+                WindowInsets.navigationBars.exclude(WindowInsets.ime)
+                    .union(WindowInsets.ime)
+            )
     ) {
         val wide = maxWidth >= 600.dp
         vm.portrait = maxHeight > maxWidth
@@ -282,41 +292,42 @@ private fun MonkRoot(vm: LiteRtViewModel) {
 @Composable
 private fun LeftRail(vm: LiteRtViewModel) {
     Column(
-        Modifier
-            .width(Lr.RailWidth)
-            .fillMaxHeight()
-            .background(Lr.Bg)
-            .border(width = 1.dp, color = Lr.Line),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+    Modifier
+    .width(Lr.RailWidth)
+    .fillMaxHeight()
+    .background(Lr.Bg)
+    .border(width = 1.dp, color = Lr.Line)
+    .padding(horizontal = 10.dp),
+    horizontalAlignment = Alignment.Start
     ) {
-        Spacer(Modifier.height(10.dp))
-        Box(
-            Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Lr.AccentSoft)
-                .border(1.dp, Lr.Accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("M", color = Lr.Accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-        }
-        Spacer(Modifier.height(12.dp))
-        AppTab.entries.forEach { t ->
-            RailItem(
-                icon = tabIcon(t),
-                label = t.label,
-                selected = vm.tab == t,
-                onClick = { vm.selectTab(t) }
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        IconButton(onClick = { vm.showSettings = true }) {
-            Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Lr.Muted, modifier = Modifier.size(18.dp))
-        }
-        Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(14.dp))
+    LotusLogo(Modifier.size(26.dp), tint = Lr.Accent)
+    Spacer(Modifier.height(8.dp))
+    Text("MonkLM", color = Lr.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, letterSpacing = 0.3.sp)
+    Text("Local · private", color = Lr.Faint, fontSize = 10.sp, modifier = Modifier.padding(top = 1.dp))
+    Text(
+    if (vm.modelLoaded) "${vm.activeModelName} · Ready" else "No model loaded",
+    color = if (vm.modelLoaded) Lr.Green else Lr.Muted,
+    fontSize = 10.sp,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis
+    )
+    Spacer(Modifier.height(14.dp))
+    AppTab.entries.forEach { t ->
+    RailItem(
+    icon = tabIcon(t),
+    label = t.label,
+    selected = vm.tab == t,
+    onClick = { vm.selectTab(t) }
+    )
     }
-}
+    Spacer(Modifier.weight(1f))
+    IconButton(onClick = { vm.showSettings = true }) {
+    Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Lr.Muted, modifier = Modifier.size(18.dp))
+    }
+    Spacer(Modifier.height(8.dp))
+    }
+    }
 
 @Composable
 private fun BottomRail(vm: LiteRtViewModel) {
@@ -358,18 +369,19 @@ private fun BottomRail(vm: LiteRtViewModel) {
 
 @Composable
 private fun RailItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(50.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) Lr.AccentSoft else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp)
+    Row(
+    verticalAlignment = Alignment.CenterVertically,
+    modifier = Modifier
+    .fillMaxWidth()
+    .padding(vertical = 2.dp)
+    .clip(RoundedCornerShape(12.dp))
+    .background(if (selected) Lr.AccentSoft else Color.Transparent)
+    .clickable(onClick = onClick)
+    .padding(horizontal = 8.dp, vertical = 8.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = if (selected) Lr.Accent else Lr.Faint, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.height(2.dp))
-        Text(label, color = if (selected) Lr.Text else Lr.Faint, fontSize = 9.sp, maxLines = 1)
+    Icon(icon, contentDescription = label, tint = if (selected) Lr.Accent else Lr.Faint, modifier = Modifier.size(16.dp))
+    Spacer(Modifier.width(8.dp))
+    Text(label, color = if (selected) Lr.Text else Lr.Faint, fontSize = 12.sp, maxLines = 1)
     }
 }
 
@@ -383,42 +395,28 @@ private fun tabIcon(t: AppTab): ImageVector = when (t) {
 
 @Composable
 private fun TopBar(vm: LiteRtViewModel) {
-if (vm.tab == AppTab.Chat && vm.chatOpen) {
+ if (vm.tab == AppTab.Chat && vm.chatOpen) {
  Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-  IconButton(onClick = { vm.chatOpen = false; vm.readingText = null }) {
-   Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to home", tint = Lr.Text, modifier = Modifier.size(20.dp))
-  }
-  Column(Modifier.weight(1f)) {
-   Text(if (vm.modelLoaded) vm.activeModelName else "New chat", color = Lr.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-   Text(
-    when (val phase = vm.enginePhase) {
-     is EnginePhase.Initializing -> phase.progressMessage
-     is EnginePhase.Ready -> "on-device · ${phase.backend}"
-     else -> if (vm.modelLoaded) "on-device · ${vm.displayBackend()}" else "on-device · local"
-    },
-    color = Lr.Faint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-   )
-  }
-  EngineStatusPill(vm)
-  Spacer(Modifier.width(6.dp))
-  Text(
-   if (vm.readingText != null) "Reading" else "Read",
-   color = if (vm.readingText != null || vm.readingMode) Lr.Accent else Lr.Muted,
-   fontSize = 11.sp,
-   fontWeight = FontWeight.SemiBold,
-   modifier = Modifier
-    .clip(RoundedCornerShape(999.dp))
-    .background(if (vm.readingText != null) Lr.AccentSoft else Color.Transparent)
-    .border(1.dp, Lr.Line, RoundedCornerShape(999.dp))
-    .clickable { vm.toggleReadingModeInChat() }
-    .padding(horizontal = 10.dp, vertical = 8.dp)
-  )
-  IconButton(onClick = { vm.showSettings = true }) {
-   Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Lr.Muted, modifier = Modifier.size(18.dp))
-  }
+ IconButton(onClick = { vm.chatOpen = false; vm.readingText = null }) {
+ Icon(Icons.Outlined.Close, contentDescription = "Close chat", tint = Lr.Text, modifier = Modifier.size(20.dp))
+ }
+ Spacer(Modifier.weight(1f))
+ Text(
+ if (vm.modelLoaded) vm.activeModelName else "No model",
+ color = Lr.Muted,
+ fontSize = 12.sp,
+ maxLines = 1,
+ overflow = TextOverflow.Ellipsis,
+ modifier = Modifier
+ .widthIn(max = 220.dp)
+ .clip(RoundedCornerShape(999.dp))
+ .border(1.dp, Lr.Line, RoundedCornerShape(999.dp))
+ .clickable { vm.goToModels() }
+ .padding(horizontal = 12.dp, vertical = 6.dp)
+ )
  }
  return
-}
+ }
     Row(
         Modifier
             .fillMaxWidth()
@@ -529,64 +527,145 @@ private fun ChatPane(vm: LiteRtViewModel) {
 
 @Composable
 private fun HomePane(vm: LiteRtViewModel) {
+ // Scenic cover: the waters canvas, the greeting, and the composer floating over it.
+ // The model status sits in a small corner chip instead of a full card, so the scene stays open.
+ val motionOn = vm.ambientMotion
+ val clockMs = vm.frameClockMs
+ val breathe: Float
+ val drift: Float
+ if (motionOn) {
+ breathe = 0.97f + 0.11f * sin(2.0 * Math.PI * (clockMs % 8000L) / 8000.0).toFloat()
+ drift = (clockMs % 24000L) / 24000f
+ } else {
+ breathe = 1f
+ drift = 0f
+ }
+ val day = vm.auraTheme == AuraTheme.LUMINOUS
+ Box(Modifier.fillMaxSize()) {
+ MonkWatersScene(Modifier.fillMaxSize(), drift = drift, breathe = breathe)
+ if (day) {
+ Canvas(Modifier.fillMaxSize()) {
+ drawRect(Brush.verticalGradient(listOf(Lr.AuraWarm.copy(alpha = 0.55f), Color.Transparent, Lr.Aura.copy(alpha = 0.45f))))
+ }
+ }
  Column(Modifier.fillMaxSize()) {
-  Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-   Spacer(Modifier.height(18.dp))
-   Column(
-    Modifier
-     .fillMaxWidth()
-     .shadow(6.dp, RoundedCornerShape(22.dp))
-     .clip(RoundedCornerShape(22.dp))
-     .background(Brush.radialGradient(listOf(Lr.Aura, Lr.AuraWarm, Lr.Bg)))
-     .border(1.dp, Lr.Line, RoundedCornerShape(22.dp))
-     .padding(22.dp)
-   ) {
-    Text("What would make today lighter?", color = Lr.Text, fontSize = 26.sp, lineHeight = 32.sp, fontFamily = FontFamily.Serif)
-    Text("Your conversation stays on this device.", color = Lr.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-   }
-   Spacer(Modifier.height(14.dp))
-   Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    listOf(
-     "Think with me" to "general",
-     "Plan one step" to "general",
-     "Summarise" to "summarizer",
-     "Custom" to "custom",
-     "Medical" to "medical"
-    ).forEach { (label, mode) ->
-     Text(
-      label,
-      color = Lr.Text,
-      fontSize = 13.sp,
-      modifier = Modifier
-       .clip(RoundedCornerShape(999.dp))
-       .background(Lr.Surface)
-       .border(1.dp, Lr.Line, RoundedCornerShape(999.dp))
-       .clickable {
-        vm.setChatMode(mode)
-        vm.draft = if (label == "Custom" || label == "Medical") "" else label
-        vm.chatOpen = true
-       }
-       .padding(horizontal = 14.dp, vertical = 10.dp)
-     )
-    }
-   }
-   Spacer(Modifier.height(12.dp))
-   val homeCaption = HomeStatus.caption(vm.enginePhase, vm.displayBackend(), vm.modelLoaded)
-   val homePhase = vm.enginePhase
-   val (homeFg, homeBg) = when (homePhase) {
-    is EnginePhase.Initializing -> Lr.Amber to Lr.AmberBg
-    is EnginePhase.Ready -> Lr.Green to Lr.GreenBg
-    is EnginePhase.Error -> Lr.Danger to Lr.Danger.copy(alpha = 0.16f)
-    else -> Lr.Accent to Lr.Surface
-   }
-   StatusPill(homeCaption, homeFg, homeBg, pulse = homePhase is EnginePhase.Initializing)
-   Spacer(Modifier.height(14.dp))
-   ActiveModelCard(vm)
-   Spacer(Modifier.height(12.dp))
-   ModeSelector(vm)
-   Spacer(Modifier.height(12.dp))
-  }
-  ChatComposer(vm)
+ Column(
+ Modifier
+ .weight(1f)
+ .fillMaxWidth()
+ .verticalScroll(rememberScrollState())
+ .padding(horizontal = 22.dp)
+ ) {
+ Spacer(Modifier.height(26.dp))
+ Text(
+ "How can I help you today?",
+ color = Lr.Text,
+ fontFamily = FontFamily.Serif,
+ fontSize = 32.sp,
+ lineHeight = 38.sp
+ )
+ Spacer(Modifier.height(8.dp))
+ Text("Start a new chat or continue your last one.", color = Lr.Muted, fontSize = 14.sp)
+ Spacer(Modifier.height(22.dp))
+ val last = vm.messages.lastOrNull { it.role == MsgRole.Assistant }
+ if (last != null) {
+ Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+ ChatBubble(vm.messages.last { it.role == MsgRole.User }.text, mine = true)
+ ChatBubble(last.text, mine = false)
+ }
+ Spacer(Modifier.height(22.dp))
+ }
+ val dayLabel = java.time.LocalDate.now()
+ .format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.US))
+ Row(
+ Modifier
+ .fillMaxWidth()
+ .clip(RoundedCornerShape(Lr.CardRadius))
+ .background(Lr.Surface)
+ .border(1.dp, Lr.Line, RoundedCornerShape(Lr.CardRadius))
+ .clickable { vm.chatOpen = true }
+ .padding(horizontal = 16.dp, vertical = 14.dp),
+ verticalAlignment = Alignment.CenterVertically
+ ) {
+ Column(Modifier.weight(1f)) {
+ Text("Today's session", color = Lr.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+ Text(dayLabel, color = Lr.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+ }
+ Text(
+ if (vm.modelLoaded) "Ready" else "Off",
+ color = if (vm.modelLoaded) Lr.Green else Lr.Amber,
+ fontSize = 12.sp,
+ fontWeight = FontWeight.SemiBold,
+ modifier = Modifier
+ .clip(RoundedCornerShape(999.dp))
+ .background(if (vm.modelLoaded) Lr.GreenBg else Lr.AmberBg)
+ .padding(horizontal = 10.dp, vertical = 5.dp)
+ )
+ Spacer(Modifier.width(10.dp))
+ Text(
+ "Open",
+ color = Lr.AccentOn,
+ fontSize = 12.sp,
+ fontWeight = FontWeight.SemiBold,
+ modifier = Modifier
+ .clip(RoundedCornerShape(999.dp))
+ .background(Lr.Accent)
+ .clickable { vm.chatOpen = true }
+ .padding(horizontal = 14.dp, vertical = 7.dp)
+ )
+ }
+ Spacer(Modifier.height(18.dp))
+ }
+ ChatComposer(vm)
+ }
+ }
+}
+
+@Composable
+private fun HomeStatusChip(vm: LiteRtViewModel) {
+ val phase = vm.enginePhase
+ val (fg, bg) = when (phase) {
+ is EnginePhase.Initializing -> Lr.Amber to Lr.AmberBg
+ is EnginePhase.Ready -> Lr.Green to Lr.GreenBg
+ is EnginePhase.Error -> Lr.Danger to Lr.Danger.copy(alpha = 0.16f)
+ else -> Lr.Accent to Lr.Surface
+ }
+ val label = when {
+ phase is EnginePhase.Initializing -> "Loading"
+ phase is EnginePhase.Error -> "Error"
+ vm.modelLoaded -> vm.displayBackend()
+ else -> "Off"
+ }
+ Row(
+ verticalAlignment = Alignment.CenterVertically,
+ modifier = Modifier
+ .clip(RoundedCornerShape(999.dp))
+ .background(bg.copy(alpha = 0.9f))
+ .clickable { if (vm.modelLoaded) vm.goToModels() else vm.loadModel() }
+ .padding(horizontal = 10.dp, vertical = 6.dp)
+ ) {
+ Box(Modifier.size(7.dp).clip(RoundedCornerShape(999.dp)).background(fg))
+ Spacer(Modifier.width(6.dp))
+ Text(label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+ }
+}
+
+@Composable
+private fun ChatBubble(text: String, mine: Boolean) {
+ Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+ Text(
+ text,
+ color = if (mine) Lr.AccentOn else Lr.Text,
+ fontSize = 14.sp,
+ modifier = Modifier
+ .widthIn(max = 320.dp)
+ .clip(
+ if (mine) RoundedCornerShape(16.dp, 16.dp, 5.dp, 16.dp)
+ else RoundedCornerShape(16.dp, 16.dp, 16.dp, 5.dp)
+ )
+ .background(if (mine) Lr.Accent else Lr.Surface)
+ .padding(horizontal = 14.dp, vertical = 10.dp)
+ )
  }
 }
 
@@ -936,11 +1015,9 @@ private fun ChatComposer(vm: LiteRtViewModel) {
     }
 
     Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Lr.Bg)
-            .border(1.dp, Lr.Line)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+    Modifier
+    .fillMaxWidth()
+    .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         if (vm.pendingAttachments.isNotEmpty()) {
             FlowRow(
@@ -1033,10 +1110,20 @@ private fun ChatComposer(vm: LiteRtViewModel) {
             }
         }
 
-        Row(verticalAlignment = Alignment.Bottom) {
+        val canSend = vm.draft.isNotBlank() || vm.pendingAttachments.isNotEmpty()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Lr.Surface.copy(alpha = 0.55f))
+                .border(1.dp, Lr.Line.copy(alpha = 0.7f), RoundedCornerShape(28.dp))
+                .padding(start = 4.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
             IconButton(
                 onClick = { showAttachMenu = !showAttachMenu },
-                modifier = Modifier.size(42.dp)
+                modifier = Modifier.size(44.dp)
             ) {
                 Icon(
                     Icons.Outlined.AttachFile,
@@ -1044,6 +1131,34 @@ private fun ChatComposer(vm: LiteRtViewModel) {
                     tint = if (showAttachMenu || vm.pendingAttachments.isNotEmpty()) Lr.Accent else Lr.Muted
                 )
             }
+            BasicTextField(
+                value = vm.draft,
+                onValueChange = { vm.draft = it },
+                textStyle = TextStyle(color = Lr.Text, fontSize = 16.sp),
+                cursorBrush = SolidColor(Lr.Accent),
+                maxLines = 5,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(bottom = 12.dp, top = 12.dp, end = 8.dp),
+                decorationBox = { inner ->
+                    Box {
+                        if (vm.draft.isEmpty()) {
+                            Text(
+                                when {
+                                    vm.pendingAttachments.any { it.kind == AttachmentKind.Image } ->
+                                        "Ask about the image…"
+                                    vm.pendingAttachments.any { it.kind == AttachmentKind.Document } ->
+                                        "Ask about the document…"
+                                    else -> "Ask anything"
+                                },
+                                color = Lr.Faint,
+                                fontSize = 16.sp
+                            )
+                        }
+                        inner()
+                    }
+                }
+            )
             IconButton(
                 onClick = {
                     val granted = ContextCompat.checkSelfPermission(
@@ -1051,59 +1166,29 @@ private fun ChatComposer(vm: LiteRtViewModel) {
                     ) == PackageManager.PERMISSION_GRANTED
                     if (granted) launchSpeech(speech, vm) else micPerm.launch(Manifest.permission.RECORD_AUDIO)
                 },
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(40.dp)
             ) {
-                Icon(Icons.Outlined.Mic, contentDescription = "Voice input", tint = Lr.Muted)
+                Icon(Icons.Outlined.Mic, contentDescription = "Voice input", tint = Lr.Muted, modifier = Modifier.size(20.dp))
             }
-            TextField(
-                value = vm.draft,
-                onValueChange = { vm.draft = it },
-                placeholder = {
-                    Text(
-                        when {
-                            vm.pendingAttachments.any { it.kind == AttachmentKind.Image } ->
-                                "Ask about the image…"
-                            vm.pendingAttachments.any { it.kind == AttachmentKind.Document } ->
-                                "Ask about the document…"
-                            else -> "Message"
-                        },
-                        color = Lr.Faint
-                    )
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(16.dp)),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Lr.Surface,
-                    unfocusedContainerColor = Lr.Surface,
-                    disabledContainerColor = Lr.Surface,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    cursorColor = Lr.Accent,
-                    focusedTextColor = Lr.Text,
-                    unfocusedTextColor = Lr.Text
-                ),
-                maxLines = 5
-            )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
             if (vm.sending) {
                 Box(
                     Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .padding(bottom = 2.dp)
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(999.dp))
                         .background(Lr.Danger.copy(alpha = 0.22f))
                         .clickable { vm.cancelGeneration() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Stop", tint = Lr.Danger, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Outlined.Close, contentDescription = "Stop", tint = Lr.Danger, modifier = Modifier.size(18.dp))
                 }
             } else {
-                val canSend = vm.draft.isNotBlank() || vm.pendingAttachments.isNotEmpty()
                 Box(
                     Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .padding(bottom = 2.dp)
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(999.dp))
                         .background(if (!canSend) Lr.Accent.copy(alpha = 0.35f) else Lr.Accent)
                         .clickable(enabled = canSend) { vm.sendPrompt() },
                     contentAlignment = Alignment.Center
@@ -1186,37 +1271,71 @@ private fun ChatComposer(vm: LiteRtViewModel) {
 /** "Monk by the Water": dark sky-to-water gradient, drifting ripples, and a seated monk silhouette. */
 @Composable
 private fun MonkWatersScene(modifier: Modifier = Modifier, drift: Float = 0f, breathe: Float = 1f) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val horizon = h * 0.58f
-        drawRect(Brush.verticalGradient(listOf(Lr.BgDeep, Lr.SurfaceStrong, Lr.Surface2), endY = horizon))
-        drawCircle(
-            Brush.radialGradient(listOf(Lr.Water.copy(alpha = 0.22f), Color.Transparent), center = Offset(w * 0.78f, h * 0.22f), radius = w * 0.34f),
-            radius = w * 0.34f,
-            center = Offset(w * 0.78f, h * 0.22f)
-        )
-        drawRect(Brush.verticalGradient(listOf(Lr.WaterSoft.copy(alpha = 0.55f), Lr.BgDeep), startY = horizon, endY = h), topLeft = Offset(0f, horizon), size = Size(w, h - horizon))
-        for (i in 0 until 9) {
-            val t = i / 8f
-            val y = horizon + (h - horizon) * (0.08f + t * 0.82f)
-            val phase = drift * 6.28318f + i * 0.9f
-            val len = w * (0.20f + 0.34f * kotlin.math.abs(sin(phase + i * 1.7f)) * (1f - 0.5f * t))
-            val x = w * 0.55f + (w * 0.35f) * sin(phase + i * 1.7f) - len / 2f
-            drawLine(
-                color = Lr.Water.copy(alpha = 0.10f + 0.16f * (1f - t)),
-                start = Offset(x, y),
-                end = Offset(x + len, y + 2.5f * sin(phase * 1.3f)),
-                strokeWidth = 1.6f + 1.4f * (1f - t),
-                cap = StrokeCap.Round
-            )
-        }
-        val bx = w * 0.40f
-        val by = horizon + (h - horizon) * 0.12f
-        drawOval(Lr.BgDeep, topLeft = Offset(bx - 58f, by - 6f), size = Size(116f, 22f))
-        drawOval(Lr.BgDeep, topLeft = Offset(bx - 26f * breathe, by - 58f * breathe), size = Size(52f * breathe, 74f * breathe))
-        drawCircle(Lr.BgDeep, radius = 14f, center = Offset(bx, by - 70f * breathe))
-    }
+ Canvas(modifier) {
+ val w = size.width
+ val h = size.height
+ val horizon = h * 0.46f
+ val day = Lr.theme == AuraTheme.LUMINOUS
+ val skyTop = if (day) Lr.AuraWarm else Lr.BgDeep
+ val skyMid = if (day) Lr.Bg else Lr.SurfaceStrong
+ val waterTop = if (day) Lr.WaterSoft else Lr.Water.copy(alpha = 0.55f)
+ val waterBot = if (day) Lr.Aura else Lr.BgDeep
+ drawRect(Brush.verticalGradient(listOf(skyTop, skyMid, waterTop), endY = horizon + h * 0.06f))
+ // Low sun, sitting just above the horizon.
+ val sun = Offset(w * 0.62f, horizon - h * 0.05f)
+ drawCircle(
+ Brush.radialGradient(listOf(Lr.Gold.copy(alpha = if (day) 0.85f else 0.55f), Color.Transparent), center = sun, radius = w * 0.22f),
+ radius = w * 0.22f,
+ center = sun
+ )
+ drawCircle(Lr.Gold, radius = w * 0.045f, center = sun)
+ drawRect(
+ Brush.verticalGradient(listOf(waterTop, waterBot), startY = horizon, endY = h),
+ topLeft = Offset(0f, horizon),
+ size = Size(w, h - horizon)
+ )
+ for (i in 0 until 8) {
+ val t = i / 7f
+ val y = horizon + (h - horizon) * (0.10f + t * 0.78f)
+ val phase = drift * 6.28318f + i * 0.9f
+ val len = w * (0.16f + 0.30f * kotlin.math.abs(sin(phase + i * 1.7f)) * (1f - 0.45f * t))
+ val x = w * 0.62f + (w * 0.30f) * sin(phase + i * 1.7f) - len / 2f
+ drawLine(
+ color = Lr.Water.copy(alpha = 0.14f + 0.22f * (1f - t)),
+ start = Offset(x, y),
+ end = Offset(x + len, y + 2.5f * sin(phase * 1.3f)),
+ strokeWidth = 1.6f + 1.6f * (1f - t),
+ cap = StrokeCap.Round
+ )
+ }
+ // Far shore: low hills on the left, trees on the right.
+ val hill = androidx.compose.ui.graphics.Path().apply {
+ moveTo(0f, horizon)
+ cubicTo(w * 0.10f, horizon - h * 0.05f, w * 0.20f, horizon - h * 0.09f, w * 0.32f, horizon - h * 0.03f)
+ cubicTo(w * 0.40f, horizon + h * 0.01f, w * 0.46f, horizon - h * 0.02f, w * 0.52f, horizon)
+ lineTo(0f, horizon + h * 0.02f)
+ close()
+ }
+ drawPath(hill, Lr.SurfaceStrong.copy(alpha = if (day) 0.55f else 0.8f))
+ for (k in 0 until 5) {
+ val tx = w * (0.74f + k * 0.05f)
+ val th = h * (0.10f + (k % 3) * 0.02f)
+ drawLine(
+ color = Lr.SurfaceStrong.copy(alpha = 0.9f),
+ start = Offset(tx, horizon),
+ end = Offset(tx, horizon - th),
+ strokeWidth = 2.4f,
+ cap = StrokeCap.Round
+ )
+ drawCircle(Lr.SurfaceStrong.copy(alpha = 0.85f), radius = 7f + (k % 2) * 3f, center = Offset(tx, horizon - th))
+ }
+ // The seated figure, dark against the water.
+ val bx = w * 0.30f
+ val by = horizon + (h - horizon) * 0.16f
+ drawOval(Lr.BgDeep.copy(alpha = 0.35f), topLeft = Offset(bx - 46f, by + 6f), size = Size(92f, 16f))
+ drawOval(Lr.BgDeep, topLeft = Offset(bx - 24f * breathe, by - 52f * breathe), size = Size(48f * breathe, 66f * breathe))
+ drawCircle(Lr.BgDeep, radius = 12f, center = Offset(bx, by - 62f * breathe))
+ }
 }
 
 @Composable
@@ -1493,6 +1612,248 @@ private fun FrameClockTicker(onTick: (Long) -> Unit) {
 }
 
 @Composable
+private fun FocusDurationWheel(selectedMin: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
+ val options = listOf(5, 10, 15, 20, 25, 30, 45)
+ val selectedIndex = options.indexOf(selectedMin).let { if (it < 0) 4 else it }
+ val state = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
+ val scope = rememberCoroutineScope()
+ LaunchedEffect(selectedMin) {
+ val target = options.indexOf(selectedMin)
+ if (target >= 0 && state.firstVisibleItemIndex != target) state.animateScrollToItem(target)
+ }
+ Box(Modifier.fillMaxWidth().height(168.dp), contentAlignment = Alignment.Center) {
+ Box(
+ Modifier
+ .fillMaxWidth()
+ .height(56.dp)
+ .clip(RoundedCornerShape(999.dp))
+ .background(Lr.Surface.copy(alpha = 0.72f))
+ .border(1.dp, Lr.Gold.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+ )
+ LazyColumn(
+ state = state,
+ modifier = Modifier.fillMaxWidth().height(168.dp),
+ horizontalAlignment = Alignment.CenterHorizontally,
+ contentPadding = PaddingValues(vertical = 56.dp),
+ userScrollEnabled = enabled
+ ) {
+ itemsIndexed(options) { index, minutes ->
+ val distance = kotlin.math.abs(index - selectedIndex)
+ val sel = index == selectedIndex
+ Text(
+ "$minutes min",
+ color = when {
+ sel -> Lr.Text
+ distance == 1 -> Lr.Muted
+ else -> Lr.Faint
+ },
+ fontSize = if (sel) 24.sp else 15.sp,
+ fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal,
+ fontFamily = FontFamily.Serif,
+ modifier = Modifier
+ .fillMaxWidth()
+ .height(56.dp)
+ .clickable(enabled = enabled) {
+ scope.launch { state.animateScrollToItem(index) }
+ onSelect(minutes)
+ },
+ textAlign = androidx.compose.ui.text.style.TextAlign.Center
+ )
+ }
+ }
+ }
+}
+
+@Composable
+private fun FocusSessionCard(vm: LiteRtViewModel) {
+ val started = vm.focusRunning || vm.focusRemainingSec < vm.focusDurationSec
+ Column(
+ Modifier
+ .fillMaxWidth()
+ .shadow(10.dp, RoundedCornerShape(28.dp))
+ .clip(RoundedCornerShape(28.dp))
+ .background(Lr.Surface.copy(alpha = 0.94f))
+ .border(1.dp, Lr.Line, RoundedCornerShape(28.dp))
+ .padding(horizontal = 20.dp, vertical = 22.dp),
+ horizontalAlignment = Alignment.CenterHorizontally
+ ) {
+ Text(
+ if (started) "REMAINING" else "READY",
+ color = Lr.Gold,
+ fontSize = 11.sp,
+ letterSpacing = 2.sp,
+ fontWeight = FontWeight.SemiBold
+ )
+ Text(
+ vm.focusClockLabel(),
+ color = Lr.Text,
+ fontSize = 52.sp,
+ fontWeight = FontWeight.Light,
+ letterSpacing = 1.sp,
+ fontFamily = FontFamily.Serif,
+ modifier = Modifier.padding(top = 6.dp)
+ )
+ Text(
+ "${vm.focusDurationSec / 60} minutes · one sitting",
+ color = Lr.Muted,
+ fontSize = 13.sp,
+ modifier = Modifier.padding(top = 2.dp, bottom = 18.dp)
+ )
+ Text(
+ "Begin focus",
+ color = Lr.AccentOn,
+ fontSize = 16.sp,
+ fontWeight = FontWeight.SemiBold,
+ modifier = Modifier
+ .fillMaxWidth()
+ .shadow(4.dp, RoundedCornerShape(999.dp))
+ .clip(RoundedCornerShape(999.dp))
+ .background(Lr.Accent)
+ .clickable { vm.toggleFocus() }
+ .padding(vertical = 15.dp),
+ textAlign = androidx.compose.ui.text.style.TextAlign.Center
+ )
+ if (started) {
+ Spacer(Modifier.height(10.dp))
+ Text(
+ "End session",
+ color = Lr.Muted,
+ fontSize = 13.sp,
+ modifier = Modifier
+ .clip(RoundedCornerShape(999.dp))
+ .clickable { vm.resetFocus() }
+ .padding(horizontal = 16.dp, vertical = 8.dp)
+ )
+ }
+ }
+}
+
+@Composable
+private fun FocusSettingsList(vm: LiteRtViewModel) {
+ Column(
+ Modifier
+ .fillMaxWidth()
+ .clip(RoundedCornerShape(22.dp))
+ .background(Lr.Surface.copy(alpha = 0.78f))
+ .border(1.dp, Lr.Line, RoundedCornerShape(22.dp))
+ ) {
+ FocusSettingRow("Ambient sound", vm.focusWaterSounds) {
+ vm.focusWaterSounds = !vm.focusWaterSounds
+ }
+ Box(Modifier.fillMaxWidth().height(1.dp).background(Lr.Line))
+ Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+ Text("Soundscape", color = Lr.Text, fontSize = 14.sp)
+ Spacer(Modifier.height(8.dp))
+ Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+ FocusSoundscape.entries.forEach { scape ->
+ val sel = vm.focusSoundscape == scape
+ Text(
+ scape.label,
+ color = if (sel) Lr.AccentOn else Lr.Text,
+ fontSize = 12.sp,
+ modifier = Modifier
+ .clip(RoundedCornerShape(999.dp))
+ .background(if (sel) Lr.Gold else Color.Transparent)
+ .border(1.dp, if (sel) Lr.Gold else Lr.Line, RoundedCornerShape(999.dp))
+ .clickable { vm.selectSoundscape(scape) }
+ .padding(horizontal = 12.dp, vertical = 7.dp)
+ )
+ }
+ }
+ }
+ Box(Modifier.fillMaxWidth().height(1.dp).background(Lr.Line))
+ FocusSettingRow("Motion", vm.focusMotion, "Ambient scene · battery saver when off") {
+ vm.focusMotion = !vm.focusMotion
+ }
+ }
+}
+
+@Composable
+private fun FocusSettingRow(label: String, on: Boolean, caption: String? = null, onToggle: () -> Unit) {
+ Row(
+ Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+ verticalAlignment = Alignment.CenterVertically
+ ) {
+ Column(Modifier.weight(1f)) {
+ Text(label, color = Lr.Text, fontSize = 14.sp)
+ if (caption != null) Text(caption, color = Lr.Faint, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+ }
+ Box(
+ Modifier
+ .width(44.dp)
+ .height(26.dp)
+ .clip(RoundedCornerShape(999.dp))
+ .background(if (on) Lr.Accent else Lr.Line.copy(alpha = 0.55f))
+ .clickable { onToggle() },
+ contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart
+ ) {
+ Box(
+ Modifier
+ .padding(3.dp)
+ .size(20.dp)
+ .clip(CircleShape)
+ .background(Color.White)
+ )
+ }
+ }
+}
+
+@Composable
+private fun FocusRunning(vm: LiteRtViewModel) {
+ val total = vm.focusDurationSec.coerceAtLeast(1)
+ val frac = (vm.focusRemainingSec.toFloat() / total).coerceIn(0f, 1f)
+ Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+ Box(contentAlignment = Alignment.Center, modifier = Modifier.size(220.dp)) {
+ Canvas(Modifier.fillMaxSize()) {
+ val stroke = 8.dp.toPx()
+ drawArc(
+ color = Lr.Line,
+ startAngle = -90f,
+ sweepAngle = 360f,
+ useCenter = false,
+ style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+ )
+ drawArc(
+ color = Lr.Accent,
+ startAngle = -90f,
+ sweepAngle = 360f * frac,
+ useCenter = false,
+ style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+ )
+ }
+ Column(horizontalAlignment = Alignment.CenterHorizontally) {
+ Text("REMAINING", color = Lr.Gold, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
+ Text(vm.focusClockLabel(), color = Lr.Text, fontSize = 40.sp, fontWeight = FontWeight.Light, fontFamily = FontFamily.Serif)
+ }
+ }
+ Spacer(Modifier.height(22.dp))
+ Text(
+ "Pause",
+ color = Lr.AccentOn,
+ fontSize = 16.sp,
+ fontWeight = FontWeight.SemiBold,
+ modifier = Modifier
+ .fillMaxWidth()
+ .clip(RoundedCornerShape(999.dp))
+ .background(Lr.Accent)
+ .clickable { vm.toggleFocus() }
+ .padding(vertical = 15.dp),
+ textAlign = androidx.compose.ui.text.style.TextAlign.Center
+ )
+ Spacer(Modifier.height(10.dp))
+ Text(
+ "End session",
+ color = Lr.Muted,
+ fontSize = 13.sp,
+ modifier = Modifier
+ .clip(RoundedCornerShape(999.dp))
+ .clickable { vm.resetFocus() }
+ .padding(horizontal = 16.dp, vertical = 8.dp)
+ )
+ }
+}
+
+@Composable
 private fun FocusPane(vm: LiteRtViewModel) {
     val motionOn = vm.ambientMotion
     val clockMs = vm.frameClockMs
@@ -1519,143 +1880,51 @@ private fun FocusPane(vm: LiteRtViewModel) {
             MonkWatersScene(Modifier.fillMaxWidth().fillMaxHeight(0.58f), drift = drift, breathe = breathe)
         }
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Modifier
+        .fillMaxSize()
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(28.dp))
-            val phaseName = breathPhase(clockMs)
-            Box(Modifier.size(168.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val r = size.minDimension / 2f
-                    drawCircle(Lr.Accent.copy(alpha = 0.10f), radius = r * breathe)
-                    drawCircle(Lr.Gold.copy(alpha = 0.55f), radius = r * 0.72f * breathe, style = Stroke(width = 2.dp.toPx()))
-                    drawCircle(Lr.Accent.copy(alpha = 0.35f), radius = r * 0.46f)
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(phaseName, color = Lr.Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Text(
-                        vm.focusClockLabel(),
-                        color = Lr.Text,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Light,
-                        letterSpacing = 1.sp
-                    )
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .shadow(4.dp, RoundedCornerShape(18.dp))
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Lr.Surface)
-                    .border(1.dp, Lr.Line, RoundedCornerShape(18.dp))
-                    .padding(16.dp)
-            ) {
-                Text("One task. One breath.", color = Lr.Text, fontFamily = FontFamily.Serif, fontSize = 16.sp)
-                Text("A quieter mind goes further.", color = Lr.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(25 to "25 min · gentle focus", 10 to "10 min · reset", 45 to "45 min · deep stillness").forEach { (m, label) ->
-                    val sel = vm.focusDurationSec == m * 60
-                    Text(
-                        label,
-                        color = if (sel) Lr.AccentOn else Lr.Text,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (sel) Lr.Accent else Lr.Surface)
-                            .border(1.dp, if (sel) Lr.Accent else Lr.Line, RoundedCornerShape(999.dp))
-                            .clickable(enabled = !vm.focusRunning) { vm.setFocusDuration(m) }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            Text(
-                if (vm.focusRunning) "Pause" else if (vm.focusRemainingSec < vm.focusDurationSec) "Resume" else "Begin session",
-                color = Lr.AccentOn,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Lr.Accent)
-                    .clickable { vm.toggleFocus() }
-                    .padding(vertical = 14.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-            if (vm.focusRemainingSec < vm.focusDurationSec || vm.focusRunning) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "End",
-                    color = Lr.Muted,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(999.dp))
-                        .border(1.dp, Lr.Line, RoundedCornerShape(999.dp))
-                        .clickable { vm.resetFocus() }
-                        .padding(vertical = 12.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Ambient sound", color = Lr.Text, fontSize = 14.sp)
-                Pill(if (vm.focusWaterSounds) "On" else "Off", outlined = !vm.focusWaterSounds, filled = vm.focusWaterSounds) {
-                    vm.focusWaterSounds = !vm.focusWaterSounds
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FocusSoundscape.entries.forEach { scape ->
-                    val sel = vm.focusSoundscape == scape
-                    Text(
-                        scape.label,
-                        color = if (sel) Lr.AccentOn else Lr.Text,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (sel) Lr.Gold else Lr.Surface)
-                            .border(1.dp, if (sel) Lr.Gold else Lr.Line, RoundedCornerShape(999.dp))
-                            .clickable { vm.selectSoundscape(scape) }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Lr.Surface)
-                    .border(1.dp, Lr.Line, RoundedCornerShape(16.dp))
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Motion", color = Lr.Text, fontSize = 13.sp)
-                    Text("Ambient scene · battery saver when off", color = Lr.Faint, fontSize = 11.sp)
-                }
-                Pill(if (vm.focusMotion) "On" else "Off", outlined = !vm.focusMotion, filled = vm.focusMotion) {
-                    vm.focusMotion = !vm.focusMotion
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
- "A minute counts. No streaks, no reminders, no catching up.",
- color = Lr.Faint,
- fontSize = 11.sp,
- modifier = Modifier.padding(horizontal = 12.dp)
- )
-            Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(18.dp))
+        Text(
+        "FOCUS SESSION",
+        color = Lr.Gold,
+        fontSize = 11.sp,
+        letterSpacing = 2.4.sp,
+        fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+        "A quieter mind goes further.",
+        color = Lr.Text,
+        fontFamily = FontFamily.Serif,
+        fontSize = 26.sp,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Spacer(Modifier.height(18.dp))
+        if (vm.focusRunning) {
+        FocusRunning(vm)
+        } else {
+        FocusDurationWheel(
+        selectedMin = vm.focusDurationSec / 60,
+        enabled = true,
+        onSelect = { vm.setFocusDuration(it) }
+        )
+        Spacer(Modifier.height(18.dp))
+        FocusSessionCard(vm)
+        Spacer(Modifier.height(18.dp))
+        FocusSettingsList(vm)
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+        "A minute counts. No streaks, no reminders, no catching up.",
+        color = Lr.Faint,
+        fontSize = 11.sp,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 12.dp)
+        )
+        Spacer(Modifier.height(24.dp))
         }
     }
 }
@@ -1860,15 +2129,6 @@ private fun NoteEditor(vm: LiteRtViewModel) {
             },
             modifier = Modifier.weight(1f).fillMaxWidth()
         )
-    }
-}
-
-private fun breathPhase(clockMs: Long): String {
-    val t = (clockMs % 8000L) / 8000f
-    return when {
-        t < 0.40f -> "Breathe in"
-        t < 0.55f -> "Hold"
-        else -> "Breathe out"
     }
 }
 
@@ -2128,10 +2388,14 @@ private fun ModelsPane(vm: LiteRtViewModel) {
             DeviceCapability.fit(vm.deviceProfile, c.approximateBytes, tokens) != ModelFit.ExceedsRam
         catOk && qOk && fitOk
     }
-    val hidden = vm.modelCards.count { c ->
+    val recommended = filtered.filter { c ->
+ val tokens = c.preset?.recommendedMaxTokens ?: vm.settingsMaxTokens
+ DeviceCapability.recommended(vm.deviceProfile, c.approximateBytes, tokens)
+ }
+        val hidden = vm.modelCards.count { c ->
         val tokens = c.preset?.recommendedMaxTokens ?: vm.settingsMaxTokens
         DeviceCapability.fit(vm.deviceProfile, c.approximateBytes, tokens) == ModelFit.ExceedsRam
-    }
+        }
     Column(
         Modifier
             .fillMaxSize()
@@ -2522,28 +2786,42 @@ private fun SamplingSlider(label: String, value: Float, range: ClosedFloatingPoi
 private fun SettingsSheet(vm: LiteRtViewModel) {
     var showToken by remember { mutableStateOf(false) }
     Box(
-        Modifier
-            .fillMaxSize()
-            .background(Lr.BgDeep.copy(alpha = 0.80f))
-            .clickable { vm.showSettings = false; vm.persistSettings() }
+    Modifier
+    .fillMaxSize()
+    .background(Lr.BgDeep.copy(alpha = 0.72f))
+    .clickable { vm.showSettings = false; vm.persistSettings() }
+    .padding(horizontal = 16.dp, vertical = 28.dp)
     ) {
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .heightIn(max = 640.dp)
-                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                .background(Lr.Surface)
-                .clickable(enabled = false) {}
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp)
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Settings", color = Lr.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                IconButton(onClick = { vm.persistSettings(); vm.showSettings = false }) {
-                    Icon(Icons.Outlined.Close, null, tint = Lr.Muted)
-                }
-            }
+    Column(
+    Modifier
+    .align(Alignment.Center)
+    .fillMaxWidth()
+    .heightIn(max = 720.dp)
+    .clip(RoundedCornerShape(22.dp))
+    .background(Lr.Surface)
+    .border(1.dp, Lr.Hairline, RoundedCornerShape(22.dp))
+    .clickable(enabled = false) {}
+    .verticalScroll(rememberScrollState())
+    .padding(18.dp)
+    ) {
+    Box(
+    Modifier
+    .align(Alignment.CenterHorizontally)
+    .padding(bottom = 12.dp)
+    .width(36.dp)
+    .height(4.dp)
+    .clip(RoundedCornerShape(999.dp))
+    .background(Lr.Line)
+    )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+    Text("Settings", color = Lr.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+    Text("Saved when you close", color = Lr.Faint, fontSize = 11.sp)
+    }
+    IconButton(onClick = { vm.persistSettings(); vm.showSettings = false }) {
+    Icon(Icons.Outlined.Close, null, tint = Lr.Muted)
+    }
+    }
 
             if (vm.settings.usingPlainFallback) {
  Text(
@@ -2553,6 +2831,7 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
  )
  }
 
+ SettingsGroup("Look")
  SectionLabel("Aura")
  Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
      AuraTheme.entries.forEach { theme ->
@@ -2571,19 +2850,14 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
      }
  }
 
+ SettingsGroup("Engine")
  SectionLabel("Backend preference")
-            ChipRow(
-                UiBackend.entries.map { it.wire to it },
-                selected = vm.selectedBackend.wire
-            ) { vm.selectedBackend = it }
+  ChipRow(
+  UiBackend.entries.map { it.wire to it },
+  selected = vm.selectedBackend.wire
+  ) { vm.selectedBackend = it }
 
-            SectionLabel("Inference engine")
-            ChipRow(
-                UiEngine.entries.map { it.label to it },
-                selected = vm.selectedEngine.label
-            ) { vm.selectedEngine = it }
-
-            SectionLabel("Context / KV budget (maxNumTokens)")
+  SectionLabel("Context / KV budget (maxNumTokens)")
             ChipRow(
                 listOf(2048, 4096, 8192, 32768).map { it.toString() to it },
                 selected = vm.settingsMaxTokens.toString()
@@ -2614,7 +2888,8 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
                 ) { vm.thinkingBudget = it }
             }
 
-            SectionLabel("Hugging Face token")
+            SettingsGroup("Account")
+ SectionLabel("Hugging Face token")
             TextField(
                 value = vm.hfTokenDraft,
                 onValueChange = { vm.hfTokenDraft = it },
@@ -2644,7 +2919,8 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
                 Text(vm.hfTokenStatus, color = Lr.Water, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             }
 
-            SectionLabel("Custom system prompt")
+            SettingsGroup("Prompt & sampling")
+ SectionLabel("Custom system prompt")
             TextField(
                 value = vm.customSystemPrompt,
                 onValueChange = { vm.customSystemPrompt = it },
@@ -2671,6 +2947,7 @@ private fun SettingsSheet(vm: LiteRtViewModel) {
  color = Lr.Faint, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)
  )
 
+ SettingsGroup("Reading & stress")
  SectionLabel("Reading mode")
  Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
  listOf(false to "Off", true to "On").forEach { (on, label) ->
@@ -2830,8 +3107,20 @@ private fun AddHfDialog(vm: LiteRtViewModel) {
 }
 
 @Composable
+private fun SettingsGroup(title: String) {
+ Text(
+ title.uppercase(),
+ color = Lr.Accent,
+ fontSize = 11.sp,
+ fontWeight = FontWeight.Bold,
+ letterSpacing = 1.1.sp,
+ modifier = Modifier.padding(top = 22.dp, bottom = 2.dp)
+ )
+}
+
+@Composable
 private fun SectionLabel(text: String) {
-    Text(text, color = Lr.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp))
+ Text(text, color = Lr.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
 }
 
 @Composable

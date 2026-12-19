@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class JackfruitNativeEngine : InferenceEngine {
 
-    override val id: String = InferenceEngine.ID_JACKFRUIT_C
+    override val id: String = ID
     override val displayName: String = "Jackfruit C"
 
     private var modelPath: String? = null
@@ -96,7 +96,9 @@ class JackfruitNativeEngine : InferenceEngine {
     }
 
     companion object {
-        @Volatile private var nativeReady = false
+    const val ID = "JACKFRUIT_C"
+
+    @Volatile private var nativeReady = false
         private val lock = Any()
 
         fun ensureNativeLoaded() {

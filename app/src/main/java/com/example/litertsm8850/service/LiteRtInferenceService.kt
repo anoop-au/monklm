@@ -81,8 +81,7 @@ class LiteRtInferenceService : Service() {
                 IpcKeys.MSG_LOAD_MODEL -> {
                     val path = msg.data.getString(IpcKeys.KEY_MODEL_PATH) ?: return
                     val backend = msg.data.getString(IpcKeys.KEY_BACKEND)
-                    val engine = msg.data.getString(IpcKeys.KEY_ENGINE) ?: EngineKind.LITERT
-                    val maxTok = msg.data.getInt(IpcKeys.KEY_MAX_TOKENS, EngineLifecycleController.DEFAULT_MAX_TOKENS)
+                     val maxTok = msg.data.getInt(IpcKeys.KEY_MAX_TOKENS, EngineLifecycleController.DEFAULT_MAX_TOKENS)
                     val system = msg.data.getString(IpcKeys.KEY_SYSTEM_INSTRUCTION)
                     val thinking = msg.data.getBoolean(IpcKeys.KEY_ENABLE_THINKING, false)
                     val thinkBudget = msg.data.getInt(IpcKeys.KEY_THINKING_BUDGET, 512)
@@ -95,8 +94,7 @@ class LiteRtInferenceService : Service() {
                             requestedBackend = backend,
                             statusCallback = ::broadcastStatus,
                             maxNumTokens = maxTok,
-                            engineId = engine,
-                            systemInstruction = system,
+                             systemInstruction = system,
                             enableThinking = thinking,
                             thinkingTokenBudget = thinkBudget,
                             temperature = temperature,

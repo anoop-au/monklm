@@ -76,9 +76,7 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     var selectedBackend by mutableStateOf(
         UiBackend.entries.firstOrNull { it.wire == settings.backendWire } ?: UiBackend.AUTO
     )
-    var selectedEngine by mutableStateOf(
-        UiEngine.entries.firstOrNull { it.wire == settings.engineWire } ?: UiEngine.LITERT
-    )
+    var selectedEngine by mutableStateOf(UiEngine.LITERT)
     var resolvedBackend by mutableStateOf("-")
     var resolvedEngine by mutableStateOf(UiEngine.LITERT.wire)
     var kvTokens by mutableIntStateOf(0)
@@ -921,7 +919,7 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     fun persistSettings() {
         settings.maxTokens = settingsMaxTokens
         settings.backendWire = selectedBackend.wire
-        settings.engineWire = selectedEngine.wire
+        settings.engineWire = UiEngine.LITERT.wire
         settings.thinkingEnabled = thinkingEnabled
         settings.thinkingBudget = thinkingBudget
         settings.chatModeId = chatModeId
@@ -1110,9 +1108,9 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (selectedEngine != UiEngine.LITERT) {
-            notice = "Backend matrix requires LiteRT-LM — switch engine in Settings."
-            return
-        }
+         notice = "Only LiteRT-LM is available."
+         return
+         }
         viewModelScope.launch {
             matrixResults.clear()
             matrixActive = true
@@ -1344,7 +1342,7 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
             while (probeLog.size > 20) probeLog.removeAt(probeLog.lastIndex)
             val isM1 = json.contains("\"m1_hw\"") || json.contains("m1_hw")
             val eng = d.getString(IpcKeys.KEY_ENGINE)
-                ?: resolvedEngine.ifBlank { UiEngine.JACKFRUIT_C.wire }
+                ?: resolvedEngine.ifBlank { UiEngine.LITERT.wire }
             history.add(
                 0,
                 BenchHistory(

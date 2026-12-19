@@ -26,7 +26,7 @@ object AiServiceContract {
 
     const val KEY_MODEL_PATH = "model_path"
     const val KEY_BACKEND = "backend"
-    /** Engine wire: LITERT (default) or JACKFRUIT_C. */
+    /** Engine wire. Always LiteRT-LM; Jackfruit C is not offered. */
     const val KEY_ENGINE = "engine"
     const val KEY_PROMPT = "prompt"
     /** Absolute path to a cached image file for multimodal prompts (FastVLM). */

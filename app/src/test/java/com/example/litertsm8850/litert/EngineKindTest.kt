@@ -12,16 +12,10 @@ class EngineKindTest {
     }
 
     @Test
-    fun parse_jackfruitAliases() {
-        assertThat(EngineKind.parse("JACKFRUIT_C")).isEqualTo(EngineKind.JACKFRUIT_C)
-        assertThat(EngineKind.parse("jackfruit")).isEqualTo(EngineKind.JACKFRUIT_C)
-        assertThat(EngineKind.parse("NATIVE")).isEqualTo(EngineKind.JACKFRUIT_C)
-        assertThat(EngineKind.parse("c")).isEqualTo(EngineKind.JACKFRUIT_C)
-    }
-
-    @Test
-    fun isJackfruit_helper() {
-        assertThat(EngineKind.isJackfruit("JACKFRUIT_C")).isTrue()
-        assertThat(EngineKind.isJackfruit("LITERT")).isFalse()
+    fun parse_anyWireResolvesToLitert() {
+    assertThat(EngineKind.parse("JACKFRUIT_C")).isEqualTo(EngineKind.LITERT)
+    assertThat(EngineKind.parse("jackfruit")).isEqualTo(EngineKind.LITERT)
+    assertThat(EngineKind.parse("NATIVE")).isEqualTo(EngineKind.LITERT)
+    assertThat(EngineKind.parse("c")).isEqualTo(EngineKind.LITERT)
     }
 }

@@ -70,8 +70,7 @@ class EngineLifecycleController(
         requestedBackend: String?,
         statusCallback: (Bundle) -> Unit,
         maxNumTokens: Int = configuredMaxTokens,
-        engineId: String? = EngineKind.LITERT,
-        systemInstruction: String? = null,
+         systemInstruction: String? = null,
         enableThinking: Boolean = false,
         thinkingTokenBudget: Int = 512,
         temperature: Float = 1.0f,
@@ -80,11 +79,8 @@ class EngineLifecycleController(
         ) = withContext(dispatcher) {
         mutex.withLock {
             teardownUnlocked()
-            engineKind = EngineKind.parse(engineId)
-            val candidate: InferenceEngine = when (engineKind) {
-                EngineKind.JACKFRUIT_C -> JackfruitNativeEngine()
-                else -> LiteRtEngineAdapter(context)
-            }
+            engineKind = EngineKind.LITERT
+             val candidate: InferenceEngine = LiteRtEngineAdapter(context)
             candidate.setLoadProgress { msg ->
                 statusCallback(loadStatus(msg, "initializing"))
             }
@@ -228,14 +224,14 @@ class EngineLifecycleController(
                 appendBenchmarkJsonl(
                     mapOf(
                         "type" to "m1_hw_probe",
-                        "engine" to EngineKind.JACKFRUIT_C,
+                        "engine" to "JACKFRUIT_C",
                         "payload" to json
                     )
                 )
                 statusCallback(Bundle().apply {
                     putString(AiServiceContract.KEY_STATUS, "HW probe complete")
                     putString(AiServiceContract.KEY_PROBE_JSON, json)
-                    putString(AiServiceContract.KEY_ENGINE, EngineKind.JACKFRUIT_C)
+                    putString(AiServiceContract.KEY_ENGINE, "JACKFRUIT_C")
                 })
             } catch (t: Throwable) {
                 Timber.e(t, "HW probe failed")
@@ -270,7 +266,7 @@ class EngineLifecycleController(
                 appendBenchmarkJsonl(
                     mapOf(
                         "type" to "m2_kernel_bench",
-                        "engine" to EngineKind.JACKFRUIT_C,
+                        "engine" to "JACKFRUIT_C",
                         "rows" to rows,
                         "cols" to cols,
                         "repetitions" to repetitions,
@@ -288,7 +284,7 @@ class EngineLifecycleController(
                 statusCallback(Bundle().apply {
                     putString(AiServiceContract.KEY_STATUS, "Kernel bench complete")
                     putString(AiServiceContract.KEY_PROBE_JSON, json)
-                    putString(AiServiceContract.KEY_ENGINE, EngineKind.JACKFRUIT_C)
+                    putString(AiServiceContract.KEY_ENGINE, "JACKFRUIT_C")
                     putFloat(AiServiceContract.KEY_BATTERY_TEMP_C_BEFORE, battBefore)
                     putFloat(AiServiceContract.KEY_BATTERY_TEMP_C_AFTER, battAfter)
                     putInt(AiServiceContract.KEY_THERMAL_STATUS, thermalAfter)

@@ -62,8 +62,7 @@ interface InferenceEngine {
 
     companion object {
         const val ID_LITERT = "LITERT"
-        const val ID_JACKFRUIT_C = "JACKFRUIT_C"
-    }
+        }
 }
 
 data class EngineCapabilities(
@@ -86,19 +85,9 @@ data class StreamResult(
     val generatedTokens: Int = 0
 )
 
-/** Engine selection wire values (AiServiceContract.KEY_ENGINE). */
+/** Engine selection wire values (AiServiceContract.KEY_ENGINE). Always LiteRT-LM. */
 object EngineKind {
-    const val LITERT = InferenceEngine.ID_LITERT
-    const val JACKFRUIT_C = InferenceEngine.ID_JACKFRUIT_C
+ const val LITERT = InferenceEngine.ID_LITERT
 
-    fun parse(raw: String?): String {
-        val v = raw?.trim()?.uppercase().orEmpty()
-        return when (v) {
-            JACKFRUIT_C, "JACKFRUIT", "NATIVE", "C" -> JACKFRUIT_C
-            LITERT, "LITERTLM", "LITERT-LM", "" -> LITERT
-            else -> LITERT
-        }
-    }
-
-    fun isJackfruit(raw: String?): Boolean = parse(raw) == JACKFRUIT_C
+ fun parse(raw: String?): String = LITERT
 }
