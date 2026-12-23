@@ -10,15 +10,15 @@ class BenchHistoryExportTest {
     fun csv_usesPerRowFields_notSharedGlobals() {
         val rows = listOf(
             BenchHistory(
-                run = "M1 HW probe",
+                run = "gemma · cpu",
                 whenLabel = "t1",
-                speed = "—",
-                ttft = "—",
-                note = "probe",
-                engine = "JACKFRUIT_C",
-                backend = "hw_probe",
-                prefillTps = 0f,
-                decodeTps = 0f
+                speed = "12.0 tok/s",
+                ttft = "310 ms",
+                note = "ok",
+                engine = "LITERT",
+                backend = "CPU",
+                prefillTps = 25.0f,
+                decodeTps = 12.0f
             ),
             BenchHistory(
                 run = "gemma · prompt",
@@ -47,7 +47,7 @@ class BenchHistoryExportTest {
                 h.generatedTokens.toString()
             ).joinToString(",")
         }
-        assertThat(lines[0]).isEqualTo("JACKFRUIT_C,hw_probe,0.00,0.00,0,0")
+        assertThat(lines[0]).isEqualTo("LITERT,CPU,25.00,12.00,0,0")
         assertThat(lines[1]).isEqualTo("LITERT,GPU,93.50,44.30,12,40")
         // Must not all collapse to the last row's metrics.
         assertThat(lines[0]).isNotEqualTo(lines[1])
@@ -60,12 +60,12 @@ class BenchHistoryExportTest {
             whenLabel = "t",
             speed = "0.0 tok/s",
             ttft = "—",
-            note = "JACKFRUIT_C · JACKFRUIT_CPU · error",
-            engine = "JACKFRUIT_C",
-            backend = "JACKFRUIT_CPU"
+            note = "LITERT · CPU · error",
+            engine = "LITERT",
+            backend = "CPU"
         )
         assertThat(failed.ttft).isEqualTo("—")
         assertThat(failed.decodeTps).isEqualTo(0f)
-        assertThat(failed.engine).isEqualTo("JACKFRUIT_C")
+        assertThat(failed.engine).isEqualTo("LITERT")
     }
 }

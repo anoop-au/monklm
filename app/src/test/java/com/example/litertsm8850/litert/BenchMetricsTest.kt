@@ -52,12 +52,12 @@ class BenchMetricsTest {
     }
 
     @Test
-    fun contextClamp_litertVsJackfruitBounds() {
+    fun contextClamp_enforcesEngineBounds() {
         val litert = 512..8192
-        val jackfruit = 64..32768
+        val wide = 64..32768
         assertThat(BenchMetrics.clampContext(100, litert)).isEqualTo(512)
-        assertThat(BenchMetrics.clampContext(100, jackfruit)).isEqualTo(100)
+        assertThat(BenchMetrics.clampContext(100, wide)).isEqualTo(100)
         assertThat(BenchMetrics.clampContext(20000, litert)).isEqualTo(8192)
-        assertThat(BenchMetrics.clampContext(20000, jackfruit)).isEqualTo(20000)
+        assertThat(BenchMetrics.clampContext(20000, wide)).isEqualTo(20000)
     }
 }

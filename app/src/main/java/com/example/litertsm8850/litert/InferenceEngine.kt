@@ -3,7 +3,7 @@ package com.example.litertsm8850.litert
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Dual-engine abstraction for LiteRT-LM baseline and Bigger Jackfruit native C path.
+ * Engine abstraction for LiteRT-LM inference.
  * Orchestration (mutex, dispatcher, KV, telemetry) stays in [EngineLifecycleController].
  */
 interface InferenceEngine {

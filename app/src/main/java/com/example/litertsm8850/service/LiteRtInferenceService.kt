@@ -124,20 +124,6 @@ class LiteRtInferenceService : Service() {
                         engineController.runStressTest(turns, prompt, keepKv, ::broadcastStatus)
                     }
                 }
-                IpcKeys.MSG_RUN_HW_PROBE -> {
-                    serviceScope.launch {
-                        engineController.runHwProbe(::broadcastStatus)
-                    }
-                }
-                IpcKeys.MSG_RUN_KERNEL_BENCH -> {
-                    val rows = msg.data.getInt(IpcKeys.KEY_KERNEL_ROWS, 128)
-                    val cols = msg.data.getInt(IpcKeys.KEY_KERNEL_COLS, 1024)
-                    val reps = msg.data.getInt(IpcKeys.KEY_KERNEL_REPS, 100)
-                    val warmup = msg.data.getInt(IpcKeys.KEY_KERNEL_WARMUP, 10)
-                    serviceScope.launch {
-                        engineController.runKernelBench(rows, cols, reps, warmup, ::broadcastStatus)
-                    }
-                }
                 IpcKeys.MSG_STOP_AND_PURGE -> {
                     stopAndPurge()
                 }

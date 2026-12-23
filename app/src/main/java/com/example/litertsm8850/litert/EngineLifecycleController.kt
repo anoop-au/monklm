@@ -25,7 +25,7 @@ import kotlin.system.measureTimeMillis
 
 /**
  * Orchestrates engine lifecycle on EngineSingleThread.
- * LiteRT / Jackfruit specifics live behind [InferenceEngine].
+ * LiteRT-LM specifics live behind [InferenceEngine].
  */
 class EngineLifecycleController(
     private val context: Context,
@@ -212,94 +212,6 @@ class EngineLifecycleController(
             })
         }
         reportTelemetry()
-    }
-
-    /** M1 — SM8850 userspace library + ISA probe inside :ai. */
-    suspend fun runHwProbe(statusCallback: (Bundle) -> Unit) = withContext(dispatcher) {
-        mutex.withLock {
-            statusCallback(status("Running M1 hardware probe..."))
-            try {
-                JackfruitNativeEngine.ensureNativeLoaded()
-                val json = JackfruitNativeEngine.nativeHwProbe()
-                appendBenchmarkJsonl(
-                    mapOf(
-                        "type" to "m1_hw_probe",
-                        "engine" to "JACKFRUIT_C",
-                        "payload" to json
-                    )
-                )
-                statusCallback(Bundle().apply {
-                    putString(AiServiceContract.KEY_STATUS, "HW probe complete")
-                    putString(AiServiceContract.KEY_PROBE_JSON, json)
-                    putString(AiServiceContract.KEY_ENGINE, "JACKFRUIT_C")
-                })
-            } catch (t: Throwable) {
-                Timber.e(t, "HW probe failed")
-                statusCallback(Bundle().apply {
-                    putString(AiServiceContract.KEY_STATUS, "Error")
-                    putString(AiServiceContract.KEY_ERROR, t.message ?: t.toString())
-                })
-            }
-        }
-    }
-
-    /** M2 — int8 GEMV kernel correctness + latency inside :ai. */
-    suspend fun runKernelBench(
-        rows: Int,
-        cols: Int,
-        repetitions: Int,
-        warmup: Int,
-        statusCallback: (Bundle) -> Unit
-    ) = withContext(dispatcher) {
-        mutex.withLock {
-            val battBefore = readBatteryTempC()
-            val thermalBefore = readThermalStatus()
-            val rssBefore = readVmRssMb()
-            statusCallback(status("Running M2 kernel bench..."))
-            try {
-                JackfruitNativeEngine.ensureNativeLoaded()
-                val json = JackfruitNativeEngine.nativeKernelBench(rows, cols, repetitions, warmup)
-                val battAfter = readBatteryTempC()
-                val thermalAfter = readThermalStatus()
-                val rssAfter = readVmRssMb()
-                val throttled = thermalAfter >= PowerManager.THERMAL_STATUS_MODERATE
-                appendBenchmarkJsonl(
-                    mapOf(
-                        "type" to "m2_kernel_bench",
-                        "engine" to "JACKFRUIT_C",
-                        "rows" to rows,
-                        "cols" to cols,
-                        "repetitions" to repetitions,
-                        "warmup" to warmup,
-                        "battery_temp_c_before" to battBefore,
-                        "battery_temp_c_after" to battAfter,
-                        "thermal_before" to thermalBefore,
-                        "thermal_after" to thermalAfter,
-                        "throttled" to throttled,
-                        "vm_rss_mb_before" to rssBefore,
-                        "vm_rss_mb_after" to rssAfter,
-                        "payload" to json
-                    )
-                )
-                statusCallback(Bundle().apply {
-                    putString(AiServiceContract.KEY_STATUS, "Kernel bench complete")
-                    putString(AiServiceContract.KEY_PROBE_JSON, json)
-                    putString(AiServiceContract.KEY_ENGINE, "JACKFRUIT_C")
-                    putFloat(AiServiceContract.KEY_BATTERY_TEMP_C_BEFORE, battBefore)
-                    putFloat(AiServiceContract.KEY_BATTERY_TEMP_C_AFTER, battAfter)
-                    putInt(AiServiceContract.KEY_THERMAL_STATUS, thermalAfter)
-                    putBoolean(AiServiceContract.KEY_THROTTLED, throttled)
-                    putLong(AiServiceContract.KEY_VM_RSS_MB, rssAfter)
-                })
-                reportTelemetry()
-            } catch (t: Throwable) {
-                Timber.e(t, "Kernel bench failed")
-                statusCallback(Bundle().apply {
-                    putString(AiServiceContract.KEY_STATUS, "Error")
-                    putString(AiServiceContract.KEY_ERROR, t.message ?: t.toString())
-                })
-            }
-        }
     }
 
     suspend fun cancelStreaming() = withContext(dispatcher) {

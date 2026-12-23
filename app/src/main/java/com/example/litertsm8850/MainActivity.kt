@@ -2199,11 +2199,6 @@ private fun BenchActions(vm: LiteRtViewModel) {
                 }
                 }
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill("M1 HW probe", filled = true) { vm.runHwProbe() }
-        Pill("M2 kernel", outlined = true) { vm.runKernelBench() }
-    }
 }
 
 @Composable

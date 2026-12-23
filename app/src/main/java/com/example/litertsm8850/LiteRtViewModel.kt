@@ -97,8 +97,6 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
     var batteryTempBeforeC by mutableFloatStateOf(-1f)
     var batteryTempAfterC by mutableFloatStateOf(-1f)
     var throttled by mutableStateOf(false)
-    var lastProbeJson by mutableStateOf("")
-    val probeLog = mutableStateListOf<String>()
     var sending by mutableStateOf(false)
     var stressActive by mutableStateOf(false)
     var stressTurn by mutableIntStateOf(0)
@@ -572,24 +570,6 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refreshDeviceProfile() {
         deviceProfile = DeviceCapabilityChecker(getApplication()).profile()
-    }
-
-    fun runHwProbe() {
-        notice = "M1 hardware probe…"
-        sendIpc(IpcKeys.MSG_RUN_HW_PROBE, Bundle.EMPTY)
-    }
-
-    fun runKernelBench(rows: Int = 128, cols: Int = 1024, reps: Int = 100, warmup: Int = 10) {
-        notice = "M2 kernel bench…"
-        sendIpc(
-            IpcKeys.MSG_RUN_KERNEL_BENCH,
-            Bundle().apply {
-                putInt(IpcKeys.KEY_KERNEL_ROWS, rows)
-                putInt(IpcKeys.KEY_KERNEL_COLS, cols)
-                putInt(IpcKeys.KEY_KERNEL_REPS, reps)
-                putInt(IpcKeys.KEY_KERNEL_WARMUP, warmup)
-            }
-        )
     }
 
     fun resetKv() {
@@ -1087,13 +1067,6 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
                 sb.appendLine("${r.backend},${r.coldMs},${r.ttftMs},${r.decodeTps},${r.peakRss},${r.peakNative},${r.note}")
             }
         }
-        if (probeLog.isNotEmpty()) {
-            sb.appendLine()
-            sb.appendLine("probe_log")
-            probeLog.forEach { line ->
-                sb.appendLine("\"${line.replace("\"", "\"\"")}\"")
-            }
-        }
         return sb.toString()
     }
 
@@ -1335,38 +1308,6 @@ class LiteRtViewModel(app: Application) : AndroidViewModel(app) {
             batteryTempAfterC = d.getFloat(IpcKeys.KEY_BATTERY_TEMP_C_AFTER)
         }
         if (d.containsKey(IpcKeys.KEY_THROTTLED)) throttled = d.getBoolean(IpcKeys.KEY_THROTTLED)
-        d.getString(IpcKeys.KEY_PROBE_JSON)?.let { json ->
-            lastProbeJson = json
-            val short = if (json.length > 180) json.take(180) + "…" else json
-            probeLog.add(0, "${nowLabel()} · $short")
-            while (probeLog.size > 20) probeLog.removeAt(probeLog.lastIndex)
-            val isM1 = json.contains("\"m1_hw\"") || json.contains("m1_hw")
-            val eng = d.getString(IpcKeys.KEY_ENGINE)
-                ?: resolvedEngine.ifBlank { UiEngine.LITERT.wire }
-            history.add(
-                0,
-                BenchHistory(
-                    run = if (isM1) "M1 HW probe" else "M2 kernel bench",
-                    whenLabel = nowLabel(),
-                    speed = "—",
-                    ttft = "—",
-                    note = short,
-                    engine = eng,
-                    backend = if (isM1) "hw_probe" else "int8_gemv",
-                    batteryBeforeC = if (d.containsKey(IpcKeys.KEY_BATTERY_TEMP_C_BEFORE)) {
-                        d.getFloat(IpcKeys.KEY_BATTERY_TEMP_C_BEFORE)
-                    } else {
-                        -1f
-                    },
-                    batteryAfterC = if (d.containsKey(IpcKeys.KEY_BATTERY_TEMP_C_AFTER)) {
-                        d.getFloat(IpcKeys.KEY_BATTERY_TEMP_C_AFTER)
-                    } else {
-                        -1f
-                    },
-                    throttled = d.getBoolean(IpcKeys.KEY_THROTTLED, false)
-                )
-            )
-        }
         if (d.containsKey(IpcKeys.KEY_STRESS_TURN)) stressTurn = d.getInt(IpcKeys.KEY_STRESS_TURN)
         if (d.containsKey(IpcKeys.KEY_STRESS_TOTAL)) {
             stressTotal = d.getInt(IpcKeys.KEY_STRESS_TOTAL)

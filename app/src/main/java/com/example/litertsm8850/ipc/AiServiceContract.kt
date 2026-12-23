@@ -15,10 +15,6 @@ object AiServiceContract {
     const val MSG_CANCEL = 8
     const val MSG_MODEL_STATE = 9
     const val MSG_REQUEST_TELEMETRY = 10
-    /** M1 — SM8850 userspace library / ISA probe (runs in :ai). */
-    const val MSG_RUN_HW_PROBE = 11
-    /** M2 — native int8 GEMV kernel bench (runs in :ai). */
-    const val MSG_RUN_KERNEL_BENCH = 12
 
     const val MSG_STATUS = 100
     const val MSG_ERROR = 101
@@ -26,7 +22,7 @@ object AiServiceContract {
 
     const val KEY_MODEL_PATH = "model_path"
     const val KEY_BACKEND = "backend"
-    /** Engine wire. Always LiteRT-LM; Jackfruit C is not offered. */
+    /** Engine wire (LiteRT-LM). */
     const val KEY_ENGINE = "engine"
     const val KEY_PROMPT = "prompt"
     /** Absolute path to a cached image file for multimodal prompts (FastVLM). */
@@ -76,12 +72,6 @@ object AiServiceContract {
     const val KEY_THROTTLED = "throttled"
     const val KEY_PEAK_VM_RSS_MB = "peak_vm_rss_mb"
     const val KEY_PEAK_NATIVE_HEAP_MB = "peak_native_heap_mb"
-    /** JSON payload from M1/M2 native probes. */
-    const val KEY_PROBE_JSON = "probe_json"
-    const val KEY_KERNEL_ROWS = "kernel_rows"
-    const val KEY_KERNEL_COLS = "kernel_cols"
-    const val KEY_KERNEL_REPS = "kernel_reps"
-    const val KEY_KERNEL_WARMUP = "kernel_warmup"
     /** initializing | ready | error — UI must not infer load progress from silence. */
     const val KEY_LOAD_PHASE = "load_phase"
     /** Set when the resolved backend is not the first one attempted. */
